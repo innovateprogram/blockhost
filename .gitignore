@@ -1,0 +1,4 @@
+*:Zone.Identifier
+daemon/web/dist/*
+!daemon/web/dist/.gitkeep
+/bin/

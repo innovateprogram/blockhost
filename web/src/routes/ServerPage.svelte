@@ -1,0 +1,329 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { api, type ServerPoint, type ServerState } from "../lib/api";
+  import { app, navigate, removeServer, upsertServer } from "../lib/state.svelte";
+  import { bytes, duration, isActive, mb, pct, typeLabel } from "../lib/format";
+  import StatusBlock from "../lib/components/StatusBlock.svelte";
+  import Meter from "../lib/components/Meter.svelte";
+  import Chart from "../lib/components/Chart.svelte";
+  import Console from "../lib/components/Console.svelte";
+
+  let { id }: { id: string } = $props();
+
+  const sv = $derived(app.servers.find((s) => s.id === id));
+  let busy = $state(false);
+  let error = $state("");
+  let confirmDelete = $state(false);
+  let confirmTimer: number | undefined;
+  let points = $state<ServerPoint[]>([]);
+  let now = $state(Date.now());
+
+  async function loadHistory() {
+    try {
+      points = (await api.serverHistory(id, 60)).points;
+    } catch {}
+  }
+
+  onMount(() => {
+    loadHistory();
+    const h = window.setInterval(loadHistory, 15000);
+    const c = window.setInterval(() => (now = Date.now()), 1000);
+    return () => {
+      window.clearInterval(h);
+      window.clearInterval(c);
+      window.clearTimeout(confirmTimer);
+    };
+  });
+
+  function onState(s: ServerState) {
+    if (sv && sv.state !== s) upsertServer({ ...sv, state: s });
+  }
+
+  async function act(action: "start" | "stop" | "restart" | "kill" | "install") {
+    busy = true;
+    error = "";
+    try {
+      upsertServer(await api.action(id, action));
+    } catch (e) {
+      error = (e as Error).message;
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function del() {
+    if (!confirmDelete) {
+      confirmDelete = true;
+      confirmTimer = window.setTimeout(() => (confirmDelete = false), 4000);
+      return;
+    }
+    busy = true;
+    error = "";
+    try {
+      await api.remove(id);
+      removeServer(id);
+      navigate("/");
+    } catch (e) {
+      error = (e as Error).message;
+    } finally {
+      busy = false;
+      confirmDelete = false;
+    }
+  }
+
+  const uptime = $derived(sv?.startedAt ? (now - Date.parse(sv.startedAt)) / 1000 : 0);
+  const memPct = $derived(sv ? (sv.mem / (sv.ramMB * 1024 * 1024)) * 100 : 0);
+  const ts = $derived(points.map((p) => p.ts));
+  const canStart = $derived(sv?.state === "stopped" || sv?.state === "crashed");
+  const canStop = $derived(sv?.state === "running" || sv?.state === "starting");
+  const canDelete = $derived(sv?.state === "stopped" || sv?.state === "crashed" || sv?.state === "install_failed");
+</script>
+
+{#if !sv}
+  {#if app.serversLoaded}
+    <div class="panel missing">
+      <h1>Server not found</h1>
+      <a class="btn" href="#/">Back to servers</a>
+    </div>
+  {/if}
+{:else}
+  <div class="head">
+    <div class="title">
+      <a class="back mono muted" href="#/">&larr; Servers</a>
+      <div class="name-row">
+        <StatusBlock state={sv.state} size={20} />
+        <h1>{sv.name}</h1>
+      </div>
+      <div class="meta mono muted">
+        <span>{typeLabel[sv.type]} {sv.version}</span>
+        <span>Port {sv.port}</span>
+        <span>{mb(sv.ramMB)} RAM</span>
+        {#if sv.javaMajor}<span>Java {sv.javaMajor}</span>{/if}
+      </div>
+    </div>
+    <div class="actions">
+      {#if sv.state === "install_failed"}
+        <button class="btn primary" disabled={busy} onclick={() => act("install")}>Retry install</button>
+      {:else if canStart}
+        <button class="btn primary" disabled={busy} onclick={() => act("start")}>Start</button>
+      {:else}
+        <button class="btn" disabled={busy || !canStop} onclick={() => act("stop")}>Stop</button>
+      {/if}
+      <button class="btn" disabled={busy || !(canStart || canStop)} onclick={() => act("restart")}>Restart</button>
+      {#if sv.state === "stopping" || sv.state === "starting"}
+        <button class="btn danger" disabled={busy} onclick={() => act("kill")}>Kill</button>
+      {/if}
+      <button class="btn danger" disabled={busy || !canDelete} onclick={del} title={canDelete ? "" : "Stop the server first"}>
+        {confirmDelete ? "Confirm delete" : "Delete"}
+      </button>
+    </div>
+  </div>
+
+  {#if error}<div class="error-box">{error}</div>{/if}
+  {#if sv.error && (sv.state === "crashed" || sv.state === "install_failed")}
+    <div class="error-box">{sv.error}</div>
+  {/if}
+
+  <div class="layout">
+    <div class="console-wrap">
+      <Console serverId={sv.id} serverState={sv.state} onstate={onState} />
+    </div>
+    <aside>
+      <div class="panel box">
+        <h2>Status</h2>
+        <dl>
+          <dt>State</dt>
+          <dd><StatusBlock state={sv.state} size={0} label /></dd>
+          <dt>Uptime</dt>
+          <dd class="num">{sv.startedAt && isActive(sv.state) ? duration(uptime) : "-"}</dd>
+          <dt>TPS</dt>
+          <dd class="num">{sv.tps != null ? sv.tps.toFixed(1) : "-"}</dd>
+          <dt>CPU</dt>
+          <dd class="num">{isActive(sv.state) ? pct(sv.cpu) : "-"}</dd>
+        </dl>
+        <div class="mem">
+          <div class="mem-head">
+            <span class="k">Memory</span>
+            <span class="num">{isActive(sv.state) ? `${bytes(sv.mem)} / ${mb(sv.ramMB)}` : "-"}</span>
+          </div>
+          <Meter value={isActive(sv.state) ? memPct : 0} />
+        </div>
+      </div>
+
+      <div class="panel box">
+        <h2>Players <span class="num pc">{sv.state === "running" ? `${sv.playerCount}/${sv.maxPlayers}` : ""}</span></h2>
+        {#if sv.state !== "running"}
+          <p class="muted small">Server is not running.</p>
+        {:else if sv.players.length === 0}
+          <p class="muted small">Nobody online.</p>
+        {:else}
+          <ul class="players">
+            {#each sv.players as p}
+              <li><i aria-hidden="true"></i><span class="mono">{p}</span></li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
+
+      <div class="panel box">
+        <h2>CPU · last hour</h2>
+        <Chart {ts} height={100} format={(v) => `${Math.round(v)}%`} series={[{ label: "CPU", color: "var(--series-1)", values: points.map((p) => p.cpu) }]} />
+      </div>
+      <div class="panel box">
+        <h2>Memory · last hour</h2>
+        <Chart {ts} height={100} max={sv.ramMB * 1024 * 1024 * 1.2} format={(v) => bytes(v, 1)} series={[{ label: "Memory", color: "var(--series-1)", values: points.map((p) => p.mem) }]} />
+      </div>
+      <div class="panel box">
+        <h2>Players · last hour</h2>
+        <Chart {ts} height={100} format={(v) => `${Math.round(v)}`} series={[{ label: "Players", color: "var(--series-1)", values: points.map((p) => p.players) }]} />
+      </div>
+    </aside>
+  </div>
+{/if}
+
+<style>
+  .missing {
+    padding: 48px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+  .head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+  }
+  .title {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .back {
+    font-size: 12px;
+    text-decoration: none;
+  }
+  .back:hover {
+    color: var(--text);
+  }
+  .name-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .name-row h1 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    font-size: 12px;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .error-box {
+    margin-bottom: 16px;
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 16px;
+    align-items: start;
+  }
+  .console-wrap {
+    height: calc(100vh - 230px);
+    min-height: 420px;
+    position: sticky;
+    top: 80px;
+  }
+  aside {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .box {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px 16px;
+    margin: 0;
+    font-size: 13px;
+  }
+  dt,
+  .k {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    align-self: center;
+  }
+  dd {
+    margin: 0;
+    text-align: right;
+  }
+  .mem {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .mem-head {
+    display: flex;
+    justify-content: space-between;
+  }
+  .pc {
+    float: right;
+    color: var(--text);
+  }
+  .small {
+    font-size: 13px;
+    margin: 0;
+  }
+  .players {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 240px;
+    overflow: auto;
+  }
+  .players li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+  }
+  .players i {
+    width: 8px;
+    height: 8px;
+    background: var(--accent);
+  }
+  @media (max-width: 1000px) {
+    .layout {
+      grid-template-columns: 1fr;
+    }
+    .console-wrap {
+      position: static;
+      height: 60vh;
+    }
+  }
+</style>
