@@ -1,0 +1,14 @@
+[Unit]
+Description=BlockHost OS installer
+ConditionKernelCommandLine=boot=live
+After=systemd-user-sessions.service systemd-logind.service
+Conflicts=getty@tty7.service
+
+[Service]
+Environment=HOME=/root
+ExecStart=/usr/bin/xinit /usr/lib/blockhost/installer-session -- /usr/bin/Xorg :0 vt7 -nolisten tcp -noreset -keeptty
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

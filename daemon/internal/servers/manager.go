@@ -41,6 +41,7 @@ type Manager struct {
 	totalMem  uint64
 	jobs      *jobs.Jobs
 	active    func() bool
+	launcher  launcher
 
 	mu        sync.RWMutex
 	instances map[string]*Instance
@@ -67,6 +68,11 @@ func NewManager(ctx context.Context, dataDir string, st *store.Store, jm *java.M
 		totalMem:  totalMem,
 		instances: map[string]*Instance{},
 	}
+	l, err := newLauncher(dataDir)
+	if err != nil {
+		return nil, err
+	}
+	m.launcher = l
 	if err := os.MkdirAll(m.serversDir(), 0o755); err != nil {
 		return nil, err
 	}
@@ -75,10 +81,12 @@ func NewManager(ctx context.Context, dataDir string, st *store.Store, jm *java.M
 		return nil, err
 	}
 	for _, cfg := range cfgs {
-		in := newInstance(cfg, m.serverDir(cfg.ID))
+		in := newInstance(m, cfg, m.serverDir(cfg.ID))
 		if !cfg.Installed {
 			in.state = StateInstallFailed
 			in.lastError = "Installation did not finish"
+		} else {
+			m.reattach(in)
 		}
 		m.instances[cfg.ID] = in
 	}
@@ -223,7 +231,7 @@ func (m *Manager) Create(req CreateRequest) (View, error) {
 	if err := m.store.SaveServer(cfg); err != nil {
 		return View{}, err
 	}
-	in := newInstance(cfg, m.serverDir(cfg.ID))
+	in := newInstance(m, cfg, m.serverDir(cfg.ID))
 	in.state = StateInstalling
 	m.mu.Lock()
 	m.instances[cfg.ID] = in
@@ -365,7 +373,7 @@ func (m *Manager) Kill(id string) error {
 	}
 	in.mu.Lock()
 	exited := in.exited
-	live := in.cmd != nil
+	live := in.link != nil
 	err = in.killLocked()
 	in.mu.Unlock()
 	if err != nil || !live || exited == nil {
@@ -496,7 +504,26 @@ func (m *Manager) Run(ctx context.Context) {
 	}
 }
 
+func (m *Manager) Mode() string { return m.launcher.mode() }
+
+func (m *Manager) Owner() (int, int) { return m.launcher.owner() }
+
 func (m *Manager) Shutdown(timeout time.Duration) {
+	if m.launcher.keepOnShutdown() {
+		for _, in := range m.all() {
+			in.mu.Lock()
+			in.detached = true
+			if in.link != nil {
+				in.link.conn.Close()
+			}
+			in.mu.Unlock()
+		}
+		return
+	}
+	m.StopAll(timeout)
+}
+
+func (m *Manager) StopAll(timeout time.Duration) {
 	var waits []chan struct{}
 	for _, in := range m.all() {
 		in.mu.Lock()

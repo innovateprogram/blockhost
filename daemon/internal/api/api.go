@@ -76,6 +76,7 @@ func (a *API) Handler() http.Handler {
 	priv("GET /api/system/timezones", a.timezones)
 	priv("PUT /api/system/hostname", a.setHostname)
 	priv("PUT /api/system/timezone", a.setTimezone)
+	priv("PUT /api/system/display", a.setDisplay)
 	priv("PUT /api/system/ssh", a.setSSH)
 	priv("PUT /api/system/samba", a.setSamba)
 	priv("POST /api/system/update", a.systemUpdate)

@@ -1,0 +1,81 @@
+QWidget {
+    background-color: #121212;
+    color: #e6e6e6;
+    font-family: "Inter";
+    font-size: 11pt;
+}
+QLabel {
+    background: transparent;
+}
+QPushButton {
+    background-color: #1c1c1c;
+    color: #e6e6e6;
+    border: 2px solid #2e2e2e;
+    border-radius: 0px;
+    padding: 8px 18px;
+    font-family: "JetBrains Mono";
+    font-weight: bold;
+}
+QPushButton:hover {
+    border-color: #5fae3e;
+}
+QPushButton:disabled {
+    color: #555555;
+    border-color: #242424;
+}
+QLineEdit, QComboBox, QListView, QTreeView, QTableView, QTextEdit, QPlainTextEdit, QSpinBox {
+    background-color: #1c1c1c;
+    color: #e6e6e6;
+    border: 2px solid #2e2e2e;
+    border-radius: 0px;
+    selection-background-color: #5fae3e;
+    selection-color: #0e1a09;
+}
+QComboBox QAbstractItemView {
+    background-color: #1c1c1c;
+    border: 2px solid #2e2e2e;
+}
+QRadioButton, QCheckBox {
+    background: transparent;
+    spacing: 8px;
+}
+QRadioButton::indicator, QCheckBox::indicator {
+    width: 14px;
+    height: 14px;
+    border: 2px solid #8a8a8a;
+    border-radius: 0px;
+    background: #121212;
+}
+QRadioButton::indicator:checked, QCheckBox::indicator:checked {
+    background: #5fae3e;
+    border-color: #5fae3e;
+}
+QProgressBar {
+    border: 2px solid #2e2e2e;
+    border-radius: 0px;
+    background: #1c1c1c;
+    text-align: center;
+    color: #e6e6e6;
+}
+QProgressBar::chunk {
+    background-color: #5fae3e;
+}
+QScrollBar:vertical {
+    background: #121212;
+    width: 10px;
+}
+QScrollBar::handle:vertical {
+    background: #2e2e2e;
+    min-height: 24px;
+}
+QToolTip {
+    background-color: #1c1c1c;
+    color: #e6e6e6;
+    border: 2px solid #2e2e2e;
+}
+#sidebarApp, #sidebarMenuApp {
+    background-color: #121212;
+}
+PartitionLabelsView, PartitionBarsView {
+    color: #e6e6e6;
+}

@@ -19,6 +19,7 @@ import (
 	"blockhost/daemon/internal/auth"
 	"blockhost/daemon/internal/java"
 	"blockhost/daemon/internal/jobs"
+	"blockhost/daemon/internal/mcrun"
 	"blockhost/daemon/internal/runtimes"
 	"blockhost/daemon/internal/servers"
 	"blockhost/daemon/internal/stats"
@@ -28,7 +29,7 @@ import (
 	"blockhost/daemon/web"
 )
 
-var version = "0.2.0"
+var version = "0.3.0"
 
 func defaultDataDir() string {
 	if os.Geteuid() == 0 {
@@ -57,6 +58,9 @@ func (quietTLS) Write(p []byte) (int, error) {
 }
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "mc-run" {
+		os.Exit(mcrun.Main(os.Args[2]))
+	}
 	listen := flag.String("listen", "127.0.0.1:8080", "address to serve the panel on over HTTP")
 	tlsListen := flag.String("tls-listen", defaultTLSListen(), "address to serve HTTPS on with the self-signed certificate, e.g. 127.0.0.1:8443 (empty disables it; default :443 as root, off otherwise)")
 	dataDir := flag.String("data", defaultDataDir(), "data directory")
@@ -86,8 +90,10 @@ func main() {
 		code := au.SetupCode()
 		os.WriteFile(filepath.Join(dir, "setup-code"), []byte(code+"\n"), 0o600)
 		log.Printf("first-boot setup is not finished; setup code: %s (only needed when setting up from another machine)", code)
+		system.WriteIssue(code)
 	} else {
 		os.Remove(filepath.Join(dir, "setup-code"))
+		system.WriteIssue("")
 	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -172,7 +178,11 @@ func main() {
 
 	<-ctx.Done()
 	fmt.Fprintln(os.Stderr)
-	log.Printf("shutting down, stopping Minecraft servers...")
+	if mgr.Mode() == "systemd" {
+		log.Printf("shutting down; Minecraft servers keep running in their own units")
+	} else {
+		log.Printf("shutting down, stopping Minecraft servers...")
+	}
 	shutdownCtx, done := context.WithTimeout(context.Background(), 5*time.Second)
 	srv.Shutdown(shutdownCtx)
 	if tlsSrv != nil {

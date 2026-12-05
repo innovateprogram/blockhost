@@ -1,0 +1,12 @@
+label install
+	menu label ^Install BlockHost OS
+	menu default
+	linux @LINUX@
+	initrd @INITRD@
+	append @APPEND_LIVE@
+
+label install-safe
+	menu label Install BlockHost OS (^safe graphics)
+	linux @LINUX@
+	initrd @INITRD@
+	append @APPEND_LIVE_FAILSAFE@

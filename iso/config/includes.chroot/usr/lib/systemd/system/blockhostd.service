@@ -1,0 +1,17 @@
+[Unit]
+Description=BlockHost daemon
+Wants=network-online.target
+After=network-online.target
+ConditionKernelCommandLine=!boot=live
+
+[Service]
+ExecStart=/usr/bin/blockhostd -listen :80 -tls-listen :443 -data /srv/blockhost
+Restart=always
+RestartSec=2
+Nice=10
+CPUWeight=50
+IOWeight=50
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

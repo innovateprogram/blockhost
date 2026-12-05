@@ -1,0 +1,9 @@
+#!/bin/sh
+xset s off -dpms
+xsetroot -solid "#121212" -cursor_name left_ptr
+openbox --config-file /usr/lib/blockhost/openbox.xml &
+export QT_QPA_PLATFORM=xcb
+while true; do
+	dbus-run-session -- calamares
+	sleep 1
+done

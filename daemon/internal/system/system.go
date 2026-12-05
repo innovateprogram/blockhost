@@ -224,7 +224,11 @@ func EnableSamba(ctx context.Context, serversDir, password string) error {
 	if _, err := run(ctx, "id", SambaUser); err != nil {
 		return &Error{Msg: "the " + SambaUser + " system user does not exist"}
 	}
-	share := fmt.Sprintf("[minecraft]\n   path = %s\n   browseable = yes\n   read only = no\n   valid users = %s\n   force user = %s\n   create mask = 0644\n   directory mask = 0755\n", serversDir, SambaUser, SambaUser)
+	owner := SambaUser
+	if _, err := run(ctx, "id", "blockhost-mc"); err == nil {
+		owner = "blockhost-mc"
+	}
+	share := fmt.Sprintf("[minecraft]\n   path = %s\n   browseable = yes\n   read only = no\n   valid users = %s\n   force user = %s\n   force group = %s\n   create mask = 0644\n   directory mask = 0755\n", serversDir, SambaUser, owner, owner)
 	if err := os.WriteFile(sambaShare, []byte(share), 0o644); err != nil {
 		return err
 	}
@@ -320,4 +324,87 @@ func Upgrade(ctx context.Context, log func(string)) error {
 func RebootRequired() bool {
 	_, err := os.Stat("/var/run/reboot-required")
 	return err == nil
+}
+
+const AdminUser = "blockhost"
+
+func SyncPassword(ctx context.Context, password string) error {
+	if !IsRoot() {
+		return nil
+	}
+	if _, err := run(ctx, "id", AdminUser); err != nil {
+		return nil
+	}
+	cmd := exec.CommandContext(ctx, "chpasswd")
+	cmd.Stdin = strings.NewReader(AdminUser + ":" + password + "\n")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return &Error{Msg: "chpasswd: " + strings.TrimSpace(string(out))}
+	}
+	if _, err := exec.LookPath("pdbedit"); err == nil {
+		if _, err := run(ctx, "pdbedit", "-u", SambaUser); err == nil {
+			sp := exec.CommandContext(ctx, "smbpasswd", "-s", SambaUser)
+			sp.Stdin = strings.NewReader(password + "\n" + password + "\n")
+			if out, err := sp.CombinedOutput(); err != nil {
+				return &Error{Msg: "smbpasswd: " + strings.TrimSpace(string(out))}
+			}
+		}
+	}
+	return nil
+}
+
+const issueFile = "/run/issue.d/50-blockhost.issue"
+
+func WriteIssue(setupCode string) {
+	if !IsRoot() {
+		return
+	}
+	var b strings.Builder
+	b.WriteString("  Manage this server in a browser:  http://\\4\n")
+	b.WriteString("  User name for this console and SSH:  " + AdminUser + "\n\n")
+	if setupCode != "" {
+		b.WriteString("  Setup code:  " + setupCode + "\n")
+		b.WriteString("  Enter it on the setup page; the password you choose there\n")
+		b.WriteString("  is also the password for this console.\n\n")
+	}
+	if err := os.MkdirAll(filepath.Dir(issueFile), 0o755); err != nil {
+		return
+	}
+	if err := os.WriteFile(issueFile, []byte(b.String()), 0o644); err != nil {
+		return
+	}
+	exec.Command("agetty", "--reload").Run()
+}
+
+const displayFile = "/etc/blockhost/display"
+
+func DisplayMode() string {
+	b, err := os.ReadFile(displayFile)
+	if err != nil {
+		return "headless"
+	}
+	if strings.TrimSpace(string(b)) == "screen" {
+		return "screen"
+	}
+	return "headless"
+}
+
+const UIUnit = "blockhost-ui"
+
+func SetDisplayMode(ctx context.Context, mode string) error {
+	if err := needRoot(); err != nil {
+		return err
+	}
+	if mode != "screen" && mode != "headless" {
+		return &Error{Msg: "display mode must be screen or headless"}
+	}
+	if err := os.MkdirAll(filepath.Dir(displayFile), 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(displayFile, []byte(mode+"\n"), 0o644); err != nil {
+		return err
+	}
+	if unitExists(UIUnit) {
+		return SetService(ctx, UIUnit, mode == "screen")
+	}
+	return nil
 }

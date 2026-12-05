@@ -5,7 +5,8 @@ A Debian-based OS for hosting Minecraft servers, managed through a web panel. Se
 ## Status
 
 - Milestone 1 (v0.1.0): daemon and web UI, create/start/stop servers, live console, stats.
-- Milestone 2: first-boot setup, login and API tokens, HTTPS with a self-signed certificate, files, backups, system terminal, server and system settings, Paper as the recommended type, Aikar's flags, view/simulation distance 8/6, Chunky world pre-generation, and stats polling every 5 seconds that pauses when no UI is connected.
+- Milestone 2 (v0.2.0): first-boot setup, login and API tokens, HTTPS with a self-signed certificate, files, backups, system terminal, server and system settings, Paper as the recommended type, Aikar's flags, view/simulation distance 8/6, Chunky world pre-generation, and stats polling every 5 seconds that pauses when no UI is connected.
+- Milestone 3 (v0.3.0): the BlockHost OS ISO (Debian 13 with live-build), the Calamares installer with "With screen" / "Headless", one `blockhost-mc@<id>` systemd unit per Minecraft server, and a trimmed OS. Tested in VirtualBox with BIOS and UEFI.
 
 ## Requirements (inside WSL2 / Linux)
 
@@ -44,6 +45,47 @@ Flags:
 
 Press Ctrl+C to stop the daemon. It sends `stop` to every running Minecraft server and waits up to 60 seconds for them to save.
 
+## Building the ISO
+
+Needs `live-build` and root, inside WSL (Debian):
+
+```bash
+sudo apt install -y live-build
+make                 # web UI + bin/blockhostd
+sudo make iso        # about 20-40 minutes the first time, packages are cached afterwards
+```
+
+The ISO ends up in `dist/blockhost-0.3.0-amd64.iso` (on Windows: `\\wsl.localhost\Debian\home\<user>\blockhost\dist\`). The full build log is `iso/build.log`. `sudo make iso-clean` also removes the package cache.
+
+## Testing the ISO in VirtualBox (PowerShell)
+
+```powershell
+$iso = "$env:USERPROFILE\Downloads\blockhost-0.3.0-amd64.iso"
+Copy-Item "\\wsl.localhost\Debian\home\<wsl-user>\blockhost\dist\blockhost-0.3.0-amd64.iso" $iso
+$vbox = "$env:ProgramFiles\Oracle\VirtualBox\VBoxManage.exe"
+& $vbox createvm --name BlockHost --ostype Debian_64 --register
+& $vbox modifyvm BlockHost --memory 4096 --cpus 2 --graphicscontroller vmsvga --vram 32 --nic1 nat --boot1 disk --boot2 dvd
+& $vbox modifyvm BlockHost --natpf1 "web,tcp,,8080,,80" --natpf1 "https,tcp,,8443,,443" --natpf1 "minecraft,tcp,,25565,,25565" --natpf1 "ssh,tcp,,2222,,22"
+& $vbox createmedium disk --filename "$env:USERPROFILE\VirtualBox VMs\BlockHost\BlockHost.vdi" --size 20480
+& $vbox storagectl BlockHost --name SATA --add sata --controller IntelAhci
+& $vbox storageattach BlockHost --storagectl SATA --port 0 --device 0 --type hdd --medium "$env:USERPROFILE\VirtualBox VMs\BlockHost\BlockHost.vdi"
+& $vbox storageattach BlockHost --storagectl SATA --port 1 --device 0 --type dvddrive --medium $iso
+& $vbox startvm BlockHost
+```
+
+The VM boots the installer. Pick the disk ("Erase disk"), choose With screen or Headless, install and restart. The disk boots first from then on, so the ISO can stay attached. After the restart the VM's screen shows the setup code. Open `http://localhost:8080` on Windows (forwarded to the VM's port 80) and enter the code with your server name, timezone and password. Minecraft connects to `localhost:25565`, and `ssh -p 2222 blockhost@localhost` works once SSH is turned on in Settings.
+
+For UEFI instead of BIOS, add `--firmware efi` to the first `modifyvm`. Secure Boot must be off.
+
+If Windows itself has 8 GB of RAM or less, use `--memory 2560` and stop WSL first (`wsl --shutdown`), otherwise the VM can stall while the host swaps. If `make dev-daemon` is running in WSL it already holds port 8080, so pick other host ports in `--natpf1`.
+
+Remove the test VM and its disk:
+
+```powershell
+& $vbox controlvm BlockHost poweroff
+& $vbox unregistervm BlockHost --delete
+```
+
 ## Development with hot reload
 
 Two WSL terminals:
@@ -65,7 +107,8 @@ WSL2 forwards localhost, so in Minecraft on the same PC add a server with the ad
 daemon/                 Go backend (blockhostd)
   internal/api          HTTP + WebSocket API, auth middleware, static UI
   internal/auth         argon2id password, sessions, API tokens, login throttling, setup code
-  internal/servers      server lifecycle, console, RCON polling, properties, whitelist/ops, backups, Chunky
+  internal/servers      server lifecycle, systemd/process launcher, console, RCON polling, properties, whitelist/ops, backups, Chunky
+  internal/mcrun        `blockhostd mc-run`: supervises Java inside a unit and serves its console on a Unix socket
   internal/files        path-confined file operations, chunked uploads, zip extract and download
   internal/jobs         background jobs with logs (backups, restores, extraction, updates)
   internal/system       hostname, timezone, SSH and Samba toggles, apt updates, power
@@ -77,6 +120,7 @@ daemon/                 Go backend (blockhostd)
   internal/store        SQLite (servers, stats history)
   web/dist              build output of web/, embedded with go:embed
 web/                    Svelte 5 + Vite + TypeScript UI
+iso/                    live-build config, Calamares settings and branding, systemd units
 ```
 
 ## API
@@ -111,7 +155,7 @@ Everything except `/api/discover`, `/api/auth/state`, `/api/auth/login`, `/api/a
 | GET | `/api/jobs/{id}?from=n` | job status and log lines |
 | GET | `/api/terminal` | WebSocket PTY: binary frames, `{"t":"resize","cols","rows"}` |
 | GET | `/api/system/settings`, `/api/system/timezones` | system info |
-| PUT | `/api/system/{hostname,timezone,ssh,samba}` | system settings (root only) |
+| PUT | `/api/system/{hostname,timezone,ssh,samba,display}` | system settings (root only); display is `{mode: "screen" or "headless"}` |
 | POST | `/api/system/{update,reboot,shutdown}` | updates and power (root only) |
 | GET | `/api/stats`, `/api/stats/history?minutes=60`, `/api/servers/{id}/history` | stats |
 | GET | `/api/versions/{vanilla,paper,fabric}` | available versions |

@@ -158,6 +158,8 @@ export interface SystemSettings {
   fingerprint: string;
   version: string;
   dataDir: string;
+  display: "screen" | "headless";
+  serverMode: "systemd" | "process";
 }
 
 export class ApiError extends Error {
@@ -263,6 +265,7 @@ export const api = {
   setTimezone: (timezone: string) => request<SystemSettings>("PUT", "/api/system/timezone", { timezone }),
   setSSH: (enabled: boolean) => request<SystemSettings>("PUT", "/api/system/ssh", { enabled }),
   setSamba: (enabled: boolean, password: string) => request<SystemSettings>("PUT", "/api/system/samba", { enabled, password }),
+  setDisplay: (mode: "screen" | "headless") => request<SystemSettings>("PUT", "/api/system/display", { mode }),
   systemUpdate: () => request<Job>("POST", "/api/system/update"),
   power: (action: "reboot" | "shutdown") => request<void>("POST", `/api/system/${action}`),
 };

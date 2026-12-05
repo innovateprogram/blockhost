@@ -43,7 +43,33 @@ type Entry struct {
 }
 
 type Root struct {
-	dir string
+	dir      string
+	uid, gid int
+}
+
+func (r *Root) SetOwner(uid, gid int) { r.uid, r.gid = uid, gid }
+
+func (r *Root) own(p string) {
+	if r.uid < 0 {
+		return
+	}
+	for p != r.dir && r.inside(p) {
+		os.Lchown(p, r.uid, r.gid)
+		p = filepath.Dir(p)
+	}
+}
+
+func (r *Root) ownTree(dir string) {
+	if r.uid < 0 {
+		return
+	}
+	r.own(dir)
+	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err == nil {
+			os.Lchown(p, r.uid, r.gid)
+		}
+		return nil
+	})
 }
 
 func New(dir string) (*Root, error) {
@@ -55,7 +81,7 @@ func New(dir string) (*Root, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Root{dir: real}, nil
+	return &Root{dir: real, uid: -1, gid: -1}, nil
 }
 
 func Clean(rel string) string {
@@ -156,7 +182,11 @@ func (r *Root) Mkdir(rel string) error {
 	if err != nil {
 		return err
 	}
-	return os.MkdirAll(p, 0o755)
+	if err := os.MkdirAll(p, 0o755); err != nil {
+		return err
+	}
+	r.own(p)
+	return nil
 }
 
 func (r *Root) Rename(from, to string) error {
@@ -249,7 +279,11 @@ func (r *Root) WriteText(rel, content string) error {
 	if err := os.WriteFile(tmp, []byte(content), mode); err != nil {
 		return err
 	}
-	return os.Rename(tmp, p)
+	if err := os.Rename(tmp, p); err != nil {
+		return err
+	}
+	r.own(p)
+	return nil
 }
 
 func (r *Root) partPath(dest string) string {
@@ -305,6 +339,7 @@ func (r *Root) UploadChunk(rel string, offset, total int64, body io.Reader) (int
 		if err := os.Rename(part, dest); err != nil {
 			return 0, err
 		}
+		r.own(dest)
 	}
 	return received, nil
 }
@@ -333,6 +368,7 @@ func (r *Root) ExtractFile(src, destRel string, log func(string)) (int, error) {
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return 0, err
 	}
+	defer r.ownTree(dest)
 	n := 0
 	for _, zf := range zr.File {
 		name := Clean(zf.Name)

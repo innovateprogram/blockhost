@@ -2,23 +2,23 @@ package servers
 
 import (
 	"bufio"
+	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
+	"net"
 	"os"
-	"os/exec"
 	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
+	"sync"
 	"time"
 
 	"github.com/shirou/gopsutil/v4/process"
 
+	"blockhost/daemon/internal/mcrun"
 	"blockhost/daemon/internal/rcon"
 	"blockhost/daemon/internal/store"
-
-	"sync"
 )
 
 type State string
@@ -43,8 +43,10 @@ type Instance struct {
 	console   *Console
 	gen       int
 
-	cmd       *exec.Cmd
-	stdin     io.WriteCloser
+	m         *Manager
+	link      *link
+	detached  bool
+	runnerPid int
 	exited    chan struct{}
 	stopReq   bool
 	startedAt time.Time
@@ -86,8 +88,8 @@ type View struct {
 	CreatedAt   time.Time  `json:"createdAt"`
 }
 
-func newInstance(cfg store.Server, dir string) *Instance {
-	return &Instance{cfg: cfg, dir: dir, state: StateStopped, console: newConsole()}
+func newInstance(m *Manager, cfg store.Server, dir string) *Instance {
+	return &Instance{m: m, cfg: cfg, dir: dir, state: StateStopped, console: newConsole()}
 }
 
 func (in *Instance) Config() store.Server {
@@ -118,7 +120,7 @@ func (in *Instance) View() View {
 		Task:        in.task,
 		CreatedAt:   in.cfg.CreatedAt,
 	}
-	if in.cmd != nil {
+	if in.link != nil {
 		t := in.startedAt
 		v.StartedAt = &t
 	}
@@ -138,6 +140,19 @@ func (in *Instance) logf(format string, a ...any) {
 	in.console.Line("[BlockHost] " + fmt.Sprintf(format, a...))
 }
 
+type link struct {
+	mu   sync.Mutex
+	conn net.Conn
+	enc  *json.Encoder
+}
+
+func (l *link) send(cmd string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	return l.enc.Encode(mcrun.Msg{Type: "cmd", Data: cmd})
+}
+
 func (m *Manager) launch(in *Instance, gen int) {
 	in.mu.Lock()
 	major := in.cfg.JavaMajor
@@ -146,8 +161,8 @@ func (m *Manager) launch(in *Instance, gen int) {
 	bin, err := m.java.Ensure(m.ctx, major, func(s string) { in.logf("%s", s) })
 
 	in.mu.Lock()
-	defer in.mu.Unlock()
-	if in.gen != gen || in.state != StateStarting || in.cmd != nil {
+	if in.gen != gen || in.state != StateStarting || in.link != nil {
+		in.mu.Unlock()
 		return
 	}
 	fail := func(err error) {
@@ -157,96 +172,150 @@ func (m *Manager) launch(in *Instance, gen int) {
 	}
 	if err != nil {
 		fail(err)
+		in.mu.Unlock()
 		return
 	}
 	if err := writeProperties(in.dir, in.cfg); err != nil {
 		fail(err)
+		in.mu.Unlock()
 		return
 	}
 	mem := strconv.Itoa(in.cfg.RAMMB) + "M"
 	args := []string{"-Xms" + mem, "-Xmx" + mem}
 	args = append(args, aikarFlags(in.cfg.RAMMB)...)
 	args = append(args, "-jar", "server.jar", "nogui")
-	cmd := exec.Command(bin, args...)
-	cmd.Dir = in.dir
-	cmd.Env = append(os.Environ(), "TERM=dumb")
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		fail(err)
-		return
-	}
-	pr, pw, err := os.Pipe()
-	if err != nil {
-		fail(err)
-		return
-	}
-	cmd.Stdout = pw
-	cmd.Stderr = pw
+	id := in.cfg.ID
+	spec := mcrun.Spec{ID: id, Java: bin, Args: args, Dir: in.dir, Socket: m.launcher.socketPath(id), StopTimeout: 60}
 	in.logf("Starting %s %s with %d MB RAM (Java %d)", in.cfg.Type, in.cfg.Version, in.cfg.RAMMB, major)
-	if err := cmd.Start(); err != nil {
-		pw.Close()
-		pr.Close()
-		fail(err)
+	in.mu.Unlock()
+
+	conn, err := m.spawn(id, in.dir, spec)
+
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	if err != nil {
+		if in.gen == gen && in.state == StateStarting {
+			fail(err)
+		}
 		return
 	}
-	pw.Close()
-	in.cmd = cmd
-	in.stdin = stdin
-	in.exited = make(chan struct{})
-	in.startedAt = time.Now().UTC()
-	in.proc, _ = process.NewProcess(int32(cmd.Process.Pid))
-	in.tpsMode = ""
-	outDone := make(chan struct{})
-	go in.readOutput(pr, outDone)
-	go in.wait(cmd, outDone)
+	if in.gen != gen || in.state != StateStarting {
+		conn.Close()
+		m.launcher.kill(id, 0)
+		return
+	}
+	m.attachLocked(in, conn, true)
 }
 
-var doneRe = regexp.MustCompile(`Done \([0-9.,]+m?s\)!`)
-
-func (in *Instance) readOutput(r *os.File, done chan struct{}) {
-	defer close(done)
-	defer r.Close()
-	br := bufio.NewReaderSize(r, 64*1024)
+func (m *Manager) spawn(id, dir string, spec mcrun.Spec) (net.Conn, error) {
+	if err := m.launcher.prepare(dir); err != nil {
+		return nil, err
+	}
+	os.Remove(spec.Socket)
+	if err := m.launcher.start(id, spec); err != nil {
+		return nil, err
+	}
+	deadline := time.Now().Add(15 * time.Second)
 	for {
-		line, err := br.ReadString('\n')
-		if line != "" {
-			line = strings.TrimRight(line, "\r\n")
-			in.console.Line(line)
-			if doneRe.MatchString(line) {
-				in.mu.Lock()
-				if in.state == StateStarting {
-					in.setState(StateRunning)
-				}
-				in.mu.Unlock()
-			}
+		c, err := net.DialTimeout("unix", spec.Socket, time.Second)
+		if err == nil {
+			return c, nil
 		}
-		if err != nil {
-			return
+		if time.Now().After(deadline) {
+			m.launcher.kill(id, 0)
+			return nil, errors.New("the server process did not come up")
 		}
+		time.Sleep(100 * time.Millisecond)
 	}
 }
 
-func (in *Instance) wait(cmd *exec.Cmd, outDone chan struct{}) {
-	err := cmd.Wait()
-	select {
-	case <-outDone:
-	case <-time.After(3 * time.Second):
+func (m *Manager) reattach(in *Instance) {
+	c, err := net.DialTimeout("unix", m.launcher.socketPath(in.cfg.ID), time.Second)
+	if err != nil {
+		return
 	}
 	in.mu.Lock()
 	defer in.mu.Unlock()
-	code := cmd.ProcessState.ExitCode()
-	in.cmd = nil
-	in.stdin = nil
+	m.attachLocked(in, c, false)
+}
+
+func (m *Manager) attachLocked(in *Instance, conn net.Conn, fresh bool) {
+	dec := json.NewDecoder(bufio.NewReaderSize(conn, 64*1024))
+	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	var hello mcrun.Msg
+	if err := dec.Decode(&hello); err != nil || hello.Type != "hello" {
+		conn.Close()
+		if fresh {
+			in.lastError = "the server process did not respond"
+			in.logf("Could not start: %s", in.lastError)
+			in.setState(StateCrashed)
+		}
+		return
+	}
+	conn.SetReadDeadline(time.Time{})
+	if !fresh {
+		in.stopReq = false
+		in.logf("Reconnected to the running server.")
+	}
+	for _, l := range hello.Backlog {
+		in.console.Line(l)
+	}
+	in.link = &link{conn: conn, enc: json.NewEncoder(conn)}
+	in.runnerPid = hello.Runner
+	in.exited = make(chan struct{})
+	in.startedAt = time.Unix(hello.Started, 0).UTC()
+	in.proc, _ = process.NewProcess(int32(hello.Pid))
+	in.tpsMode = ""
+	if hello.Done {
+		in.setState(StateRunning)
+	} else if in.state != StateStarting {
+		in.setState(StateStarting)
+	}
+	go m.readLink(in, in.link, dec)
+}
+
+func (m *Manager) readLink(in *Instance, l *link, dec *json.Decoder) {
+	code := -1
+	gotExit := false
+	for {
+		var msg mcrun.Msg
+		if err := dec.Decode(&msg); err != nil {
+			break
+		}
+		switch msg.Type {
+		case "line":
+			in.console.Line(msg.Data)
+		case "done":
+			in.mu.Lock()
+			if in.state == StateStarting {
+				in.setState(StateRunning)
+			}
+			in.mu.Unlock()
+		case "exit":
+			code = msg.Code
+			gotExit = true
+		}
+	}
+	l.conn.Close()
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	if in.link != l || in.detached {
+		return
+	}
+	if !gotExit && !in.m.launcher.keepOnShutdown() {
+		in.m.launcher.kill(in.cfg.ID, in.runnerPid)
+	}
+	in.link = nil
 	in.proc = nil
+	in.runnerPid = 0
 	exited := in.exited
 	if in.stopReq {
 		in.logf("Server stopped.")
 		in.setState(StateStopped)
 	} else {
 		msg := fmt.Sprintf("Server exited unexpectedly (exit code %d)", code)
-		if err != nil && code == -1 {
-			msg = "Server exited unexpectedly: " + err.Error()
+		if !gotExit {
+			msg = "Server process ended unexpectedly"
 		}
 		in.lastError = msg
 		in.logf("%s", msg)
@@ -264,22 +333,24 @@ func (in *Instance) stopLocked() error {
 		return conflict("server is %s", in.state)
 	}
 	in.stopReq = true
-	if in.cmd == nil {
+	if in.link == nil {
 		in.gen++
 		in.setState(StateStopped)
 		return nil
 	}
 	in.setState(StateStopping)
 	in.logf("Stopping server...")
-	io.WriteString(in.stdin, "stop\n")
+	in.link.send("stop")
 	exited := in.exited
-	pid := in.cmd.Process.Pid
 	go func() {
 		select {
 		case <-exited:
 		case <-time.After(60 * time.Second):
 			in.logf("Server did not stop within 60 seconds, killing it.")
-			syscall.Kill(-pid, syscall.SIGKILL)
+			in.mu.Lock()
+			pid := in.runnerPid
+			in.mu.Unlock()
+			in.m.launcher.kill(in.cfg.ID, pid)
 		}
 	}()
 	return nil
@@ -287,7 +358,7 @@ func (in *Instance) stopLocked() error {
 
 func (in *Instance) killLocked() error {
 	in.restartPending = false
-	if in.cmd == nil {
+	if in.link == nil {
 		if in.state == StateStarting {
 			in.stopReq = true
 			in.gen++
@@ -298,17 +369,21 @@ func (in *Instance) killLocked() error {
 	}
 	in.stopReq = true
 	in.logf("Killing server process.")
-	return syscall.Kill(-in.cmd.Process.Pid, syscall.SIGKILL)
+	return in.m.launcher.kill(in.cfg.ID, in.runnerPid)
+}
+
+func (in *Instance) live() bool {
+	return in.link != nil && in.state == StateRunning
 }
 
 func (in *Instance) sendQuiet(cmd string) error {
 	in.mu.Lock()
-	defer in.mu.Unlock()
-	if in.stdin == nil {
+	l := in.link
+	in.mu.Unlock()
+	if l == nil {
 		return conflict("server is not running")
 	}
-	_, err := io.WriteString(in.stdin, cmd+"\n")
-	return err
+	return l.send(cmd)
 }
 
 func (in *Instance) command(cmd string) error {
@@ -318,11 +393,11 @@ func (in *Instance) command(cmd string) error {
 	}
 	in.mu.Lock()
 	defer in.mu.Unlock()
-	if in.stdin == nil || (in.state != StateRunning && in.state != StateStarting) {
+	if in.link == nil || (in.state != StateRunning && in.state != StateStarting) {
 		return conflict("server is not running")
 	}
 	in.console.Line("> " + cmd)
-	if _, err := io.WriteString(in.stdin, cmd+"\n"); err != nil {
+	if err := in.link.send(cmd); err != nil {
 		return err
 	}
 	if c := strings.TrimPrefix(strings.TrimSpace(cmd), "/"); c == "stop" || c == "end" {

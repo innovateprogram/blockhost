@@ -354,7 +354,7 @@ func (m *Manager) PlayerListChange(ctx context.Context, id, list, name string, a
 		return nil, badRequest("invalid player name")
 	}
 	in.mu.Lock()
-	live := in.stdin != nil && in.state == StateRunning
+	live := in.live()
 	in.mu.Unlock()
 	if live {
 		var cmd string

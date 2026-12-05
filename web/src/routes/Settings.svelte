@@ -161,11 +161,36 @@
     </section>
 
     <section class="panel section">
+      <h2>Display</h2>
+      <p class="muted small">
+        What this machine shows on its own monitor. Until the BlockHost screen app arrives, both modes show the
+        address and setup code on the text console.
+      </p>
+      <div class="seg" role="radiogroup" aria-label="Display mode">
+        {#each [["screen", "With screen"], ["headless", "Headless"]] as [value, label]}
+          <button
+            class="seg-btn mono"
+            class:on={sys?.display === value}
+            role="radio"
+            aria-checked={sys?.display === value}
+            disabled={readOnly}
+            onclick={() =>
+              sys?.display !== value &&
+              run("display", () => api.setDisplay(value as "screen" | "headless"), `Display set to ${label}.`)}
+          >
+            {label}
+          </button>
+        {/each}
+      </div>
+      {@render note("display")}
+    </section>
+
+    <section class="panel section">
       <h2>Services</h2>
       <div class="svc">
         <div>
           <b>SSH</b>
-          <p class="muted">Remote shell access on port 22 with the system's user accounts.</p>
+          <p class="muted">Remote shell on port 22. Log in as <span class="mono">blockhost</span> with the admin password.</p>
         </div>
         <Toggle
           checked={!!sys?.ssh.enabled}
@@ -393,5 +418,29 @@
     .grid {
       grid-template-columns: 1fr;
     }
+  }
+  .seg {
+    display: inline-flex;
+    border: 2px solid var(--border);
+  }
+  .seg-btn {
+    background: transparent;
+    color: var(--muted);
+    border: 0;
+    padding: 8px 16px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+  }
+  .seg-btn + .seg-btn {
+    border-left: 2px solid var(--border);
+  }
+  .seg-btn.on {
+    background: var(--accent);
+    color: var(--accent-text);
+  }
+  .seg-btn:disabled {
+    cursor: not-allowed;
   }
 </style>

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -122,6 +124,11 @@ func (a *API) setup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
+	if err := system.SyncPassword(r.Context(), req.Password); err != nil {
+		warnings = append(warnings, "Console password not set: "+err.Error())
+	}
+	os.Remove(filepath.Join(a.DataDir, "setup-code"))
+	system.WriteIssue("")
 	a.Auth.Succeeded(clientIP(r))
 	if err := a.startSession(w, r); err != nil {
 		writeErr(w, err)
@@ -225,6 +232,9 @@ func (a *API) changePassword(w http.ResponseWriter, r *http.Request) {
 	if err := a.Auth.SetPassword(req.New); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if err := system.SyncPassword(r.Context(), req.New); err != nil {
+		log.Printf("password sync: %v", err)
 	}
 	a.Auth.RevokeSessions()
 	if currentToken(r).Kind == auth.KindSession {

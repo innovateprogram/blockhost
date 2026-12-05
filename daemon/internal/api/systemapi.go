@@ -33,7 +33,23 @@ func (a *API) systemSettings(w http.ResponseWriter, r *http.Request) {
 		"fingerprint":    a.Fingerprint,
 		"version":        a.Version,
 		"dataDir":        a.DataDir,
+		"display":        system.DisplayMode(),
+		"serverMode":     a.Servers.Mode(),
 	})
+}
+
+func (a *API) setDisplay(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Mode string `json:"mode"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	if err := system.SetDisplayMode(r.Context(), req.Mode); err != nil {
+		writeErr(w, err)
+		return
+	}
+	a.systemSettings(w, r)
 }
 
 func (a *API) timezones(w http.ResponseWriter, r *http.Request) {
@@ -143,7 +159,7 @@ func (a *API) power(w http.ResponseWriter, r *http.Request) {
 	log.Printf("%s requested by %s", action, clientIP(r))
 	w.WriteHeader(http.StatusAccepted)
 	go func() {
-		a.Servers.Shutdown(60 * time.Second)
+		a.Servers.StopAll(60 * time.Second)
 		if err := system.Power(context.Background(), action); err != nil {
 			log.Printf("%s failed: %v", action, err)
 		}

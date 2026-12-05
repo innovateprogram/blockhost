@@ -38,10 +38,13 @@ blockhost/
   web/               Svelte web panel (optional browser access)
   app/               Slint + Rust UI (server screen and Windows desktop app)
   iso/               live-build config
-    config/package-lists/blockhost.list.chroot
-    config/includes.chroot/       files copied into the OS (systemd units, branding)
+    auto/                         lb config / build / clean scripts
+    config/package-lists/         blockhost.list.chroot (installed OS), installer.list.chroot (live only, removed by Calamares)
+    config/includes.chroot/       files copied into the OS (systemd units, network, banner)
+      etc/calamares/              installer settings, module configs and branding
+      usr/lib/calamares/modules/blockhostmode/   writes the screen/headless choice, removes installer files
     config/hooks/live/            build hooks (enable services, create users)
-    calamares/                    installer branding, settings and the screen/headless module
+    config/bootloaders/           branded boot menus (BIOS and UEFI)
   .github/workflows/build-iso.yml
   .github/workflows/build-app.yml
   PLAN.md
@@ -51,7 +54,7 @@ blockhost/
 
 - First-boot setup wizard: hostname, admin password, timezone. Credentials are stored with argon2id. Until setup is done, requests from anything other than localhost must include a one-time setup code that is printed on the text console (and in the daemon log).
 - Auth: the admin password logs in. Browser sessions use an HttpOnly cookie; the Slint app pairs once with the password and gets a long-lived API token (sent as `Authorization: Bearer`). Tokens are listed and revocable in Settings. HTTPS uses a self-signed cert generated on first boot; `/api/discover` publishes its SHA-256 fingerprint and the app pins it.
-- Servers: create, start, stop, restart, kill and delete. From milestone 3 each server is its own systemd unit (`blockhost-mc@<id>.service`) under `/srv/blockhost/servers/<id>`, running as the unprivileged `blockhost-mc` user.
+- Servers: create, start, stop, restart, kill and delete. From milestone 3 each server is its own systemd unit (`blockhost-mc@<id>.service`) under `/srv/blockhost/servers/<id>`, running as the unprivileged `blockhost-mc` user. Inside the unit, `blockhostd mc-run` supervises Java and serves its console on a Unix socket, so servers keep running when the daemon restarts and the daemon reconnects to them. Without root (development in WSL) the daemon starts the same supervisor as a child process.
 - Server creation: choose the type (Paper preselected and marked "Recommended") and version, accept the EULA (checkbox), set RAM with a slider and set the port. The daemon downloads the jar and the matching Java.
 - Minecraft defaults for new servers: `view-distance=8`, `simulation-distance=6`. Java launches with Aikar's flags (G1 tuning chosen from the RAM size).
 - Pre-generate world (Paper only): one button that downloads Chunky from Modrinth into `plugins/`, (re)starts the server if needed and runs `chunky radius <r>` + `chunky start`. Progress shows in the console.
@@ -66,10 +69,14 @@ blockhost/
 
 ## Install modes
 
+The live USB session runs Calamares full-screen on Xorg with openbox (needed for keyboard focus and dialogs). Calamares removes X, openbox and the live packages from the installed system.
+
 Calamares shows a page with two choices:
 
 - **With screen:** installs blockhostd and the Slint app. The machine boots straight into the full-screen UI on tty1. Before setup, the UI shows the first-boot wizard.
-- **Headless:** installs blockhostd only. tty1 shows a text login with a banner (`/etc/issue` refreshed by a small unit) that prints the IP address, `http://<ip>` if browser access is on, and the setup code until setup is finished. Manage it from the Windows app.
+- **Headless:** installs blockhostd only. tty1 shows a text login with a banner (written by blockhostd to `/run/issue.d/`, using agetty's live `\4` address) that prints `http://<ip>` and the setup code until setup is finished. Manage it from the Windows app.
+- Until the Slint app exists (milestone 4), "With screen" behaves like Headless. The choice is stored in `/etc/blockhost/display`.
+- Console and SSH login use the `blockhost` account (in the `sudo` group). Its password is locked until setup and then always matches the admin password. root is locked.
 
 Settings has a "Display" switch to change mode after install. It enables or disables `blockhost-ui.service` (the Slint package is always installed, so switching needs no download) and restarts tty1 accordingly.
 
@@ -103,8 +110,8 @@ Applies to both the Slint app and the web panel, and must look identical in both
 ## Build order (milestones)
 
 1. **Done (v0.1.0).** Daemon + web UI on any Linux/WSL2. Create a server, start/stop it, use the console, see stats.
-2. **Files, backups, system terminal, settings, first-boot setup wizard, login and API tokens.** Also the Minecraft defaults (view/simulation distance, Aikar's flags, Paper recommended), the Chunky pre-generate button, HTTPS with a self-signed cert, and the 5-second stats polling that pauses without a UI. Built and tested through the web panel, which is still the only UI.
-3. **ISO and systemd units.** live-build config, Calamares with the screen/headless choice, a `blockhost-mc@.service` unit per Minecraft server, priorities and the trimmed service list. Test in VirtualBox or Hyper-V before touching real hardware.
+2. **Done (v0.2.0).** **Files, backups, system terminal, settings, first-boot setup wizard, login and API tokens.** Also the Minecraft defaults (view/simulation distance, Aikar's flags, Paper recommended), the Chunky pre-generate button, HTTPS with a self-signed cert, and the 5-second stats polling that pauses without a UI. Built and tested through the web panel, which is still the only UI.
+3. **Done (v0.3.0).** **ISO and systemd units.** live-build config, Calamares with the screen/headless choice, a `blockhost-mc@.service` unit per Minecraft server, priorities and the trimmed service list. Test in VirtualBox or Hyper-V before touching real hardware.
 4. **Slint app.** Recreate the design exactly in Slint, full-screen on the server via `linuxkms`, and the Windows desktop app: mDNS discovery, pairing, cert pinning, file drag-and-drop, tray icon, crash notifications, idle blanking. Browser access becomes off by default.
 5. **Remote access + polish.** UPnP, Tailscale toggle, update mechanism (a BlockHost apt repo or self-update of the binary).
 6. **CI.** GitHub Actions builds the ISO and the Windows installer on every tag and attaches them to a Release.

@@ -1,0 +1,32 @@
+#!/bin/sh
+set -e
+
+if ! getent passwd blockhost-mc >/dev/null; then
+	useradd --system --user-group --home-dir /srv/blockhost/servers --no-create-home --shell /usr/sbin/nologin blockhost-mc
+fi
+if ! getent passwd blockhost >/dev/null; then
+	useradd --create-home --shell /bin/bash --groups sudo blockhost
+fi
+passwd -l blockhost
+passwd -l root
+
+install -d -m 0755 /srv/blockhost /srv/blockhost/servers
+install -d -m 0755 /etc/blockhost
+[ -e /etc/blockhost/display ] || echo screen > /etc/blockhost/display
+
+echo blockhost > /etc/hostname
+printf '127.0.0.1\tlocalhost\n127.0.1.1\tblockhost\n::1\tlocalhost ip6-localhost ip6-loopback\n' > /etc/hosts
+echo LANG=C.UTF-8 > /etc/default/locale
+
+systemctl enable blockhostd.service blockhost-installer.service
+systemctl enable systemd-networkd.service systemd-resolved.service systemd-timesyncd.service avahi-daemon.service
+
+for unit in ssh.service ssh.socket smbd.service nmbd.service samba-ad-dc.service; do
+	systemctl disable "$unit" 2>/dev/null || true
+done
+for unit in apt-daily.timer apt-daily-upgrade.timer man-db.timer e2scrub_all.timer e2scrub_reap.service nmbd.service samba-ad-dc.service ModemManager.service bluetooth.service cups.service; do
+	systemctl mask "$unit"
+done
+
+rm -f /etc/avahi/services/sftp-ssh.service /etc/avahi/services/ssh.service
+apt-get clean

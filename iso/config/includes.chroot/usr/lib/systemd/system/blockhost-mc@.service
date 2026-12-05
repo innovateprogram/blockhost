@@ -1,0 +1,40 @@
+[Unit]
+Description=BlockHost Minecraft server %i
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+User=blockhost-mc
+Group=blockhost-mc
+ExecStart=/usr/bin/blockhostd mc-run /run/blockhost/mc/%i.json
+WorkingDirectory=/srv/blockhost/servers/%i
+RuntimeDirectory=blockhost-mc/%i
+RuntimeDirectoryMode=0700
+Restart=no
+KillMode=mixed
+KillSignal=SIGTERM
+TimeoutStopSec=90
+Nice=-5
+CPUWeight=1000
+IOWeight=500
+LimitNOFILE=65536
+UMask=0022
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/blockhost/servers/%i
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native

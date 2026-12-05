@@ -1,0 +1,37 @@
+---
+componentName: blockhost
+welcomeStyleCalamares: false
+welcomeExpandingLogo: false
+windowExpanding: fullscreen
+windowSize: 1024px,720px
+windowPlacement: center
+sidebar: widget
+navigation: widget
+
+strings:
+    productName: "BlockHost OS"
+    shortProductName: BlockHost
+    version: 0.3.0
+    shortVersion: "0.3"
+    versionedName: BlockHost OS 0.3.0
+    shortVersionedName: BlockHost 0.3
+    bootloaderEntryName: BlockHost
+    productUrl: ""
+    supportUrl: ""
+    knownIssuesUrl: ""
+    releaseNotesUrl: ""
+    donateUrl: ""
+
+images:
+    productIcon: "logo.png"
+    productLogo: "logo.png"
+    productWelcome: "welcome.png"
+
+style:
+    SidebarBackground: "#121212"
+    SidebarText: "#e6e6e6"
+    SidebarTextCurrent: "#0e1a09"
+    SidebarBackgroundCurrent: "#5fae3e"
+
+slideshow:
+    - "slide.png"

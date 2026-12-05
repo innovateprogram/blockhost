@@ -24,6 +24,7 @@ func (a *API) root(w http.ResponseWriter, r *http.Request) (*files.Root, bool) {
 		writeErr(w, err)
 		return nil, false
 	}
+	root.SetOwner(a.Servers.Owner())
 	return root, true
 }
 

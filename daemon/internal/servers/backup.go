@@ -177,7 +177,7 @@ func (m *Manager) StartBackup(id string) (*jobs.Job, error) {
 func (m *Manager) runBackup(in *Instance, log func(string)) error {
 	cfg := in.Config()
 	in.mu.Lock()
-	live := in.stdin != nil && in.state == StateRunning
+	live := in.live()
 	in.mu.Unlock()
 	if live {
 		log("Pausing world saving...")
