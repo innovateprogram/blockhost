@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/tls"
 	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -13,15 +16,19 @@ import (
 	"time"
 
 	"blockhost/daemon/internal/api"
+	"blockhost/daemon/internal/auth"
 	"blockhost/daemon/internal/java"
+	"blockhost/daemon/internal/jobs"
 	"blockhost/daemon/internal/runtimes"
 	"blockhost/daemon/internal/servers"
 	"blockhost/daemon/internal/stats"
 	"blockhost/daemon/internal/store"
+	"blockhost/daemon/internal/system"
+	"blockhost/daemon/internal/tlscert"
 	"blockhost/daemon/web"
 )
 
-var version = "0.1.0-dev"
+var version = "0.2.0"
 
 func defaultDataDir() string {
 	if os.Geteuid() == 0 {
@@ -33,8 +40,25 @@ func defaultDataDir() string {
 	return "blockhost-data"
 }
 
+func defaultTLSListen() string {
+	if os.Geteuid() == 0 {
+		return ":443"
+	}
+	return ""
+}
+
+type quietTLS struct{}
+
+func (quietTLS) Write(p []byte) (int, error) {
+	if bytes.Contains(p, []byte("TLS handshake error")) {
+		return len(p), nil
+	}
+	return os.Stderr.Write(p)
+}
+
 func main() {
-	listen := flag.String("listen", "127.0.0.1:8080", "address to serve the panel on")
+	listen := flag.String("listen", "127.0.0.1:8080", "address to serve the panel on over HTTP")
+	tlsListen := flag.String("tls-listen", defaultTLSListen(), "address to serve HTTPS on with the self-signed certificate, e.g. 127.0.0.1:8443 (empty disables it; default :443 as root, off otherwise)")
 	dataDir := flag.String("data", defaultDataDir(), "data directory")
 	webDir := flag.String("web", "", "serve the web UI from this directory instead of the embedded copy")
 	dev := flag.Bool("dev", false, "development mode (allow cross-origin WebSocket connections)")
@@ -54,25 +78,90 @@ func main() {
 	}
 	defer st.Close()
 
+	au, err := auth.New(st)
+	if err != nil {
+		log.Fatalf("auth: %v", err)
+	}
+	if !au.SetupDone() {
+		code := au.SetupCode()
+		os.WriteFile(filepath.Join(dir, "setup-code"), []byte(code+"\n"), 0o600)
+		log.Printf("first-boot setup is not finished; setup code: %s (only needed when setting up from another machine)", code)
+	} else {
+		os.Remove(filepath.Join(dir, "setup-code"))
+	}
+
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	bg, stopBg := context.WithCancel(context.Background())
 	defer stopBg()
 
-	mgr, err := servers.NewManager(bg, dir, st, java.NewManager(filepath.Join(dir, "java")), runtimes.All(), stats.TotalMemory())
+	activity := stats.NewActivity()
+	jb := jobs.New()
+	mgr, err := servers.NewManager(bg, dir, st, java.NewManager(filepath.Join(dir, "java")), runtimes.All(), stats.TotalMemory(), jb, activity.Active)
 	if err != nil {
 		log.Fatalf("load servers: %v", err)
 	}
 	sampler := stats.NewSampler(dir, st, mgr.Samples)
-	go sampler.Run(bg)
+	go sampler.Run(bg, activity.Active)
 	go mgr.Run(bg)
+	go func() {
+		t := time.NewTicker(time.Hour)
+		defer t.Stop()
+		for {
+			select {
+			case <-bg.Done():
+				return
+			case <-t.C:
+				au.Prune()
+			}
+		}
+	}()
 
 	webFS := web.Dist()
 	if *webDir != "" {
 		webFS = os.DirFS(*webDir)
 	}
-	a := &api.API{Version: version, Servers: mgr, Stats: sampler, Store: st, Web: webFS, Dev: *dev}
-	srv := &http.Server{Addr: *listen, Handler: a.Handler(), ReadHeaderTimeout: 10 * time.Second}
+
+	var cert tls.Certificate
+	fingerprint := ""
+	if *tlsListen != "" {
+		cert, fingerprint, err = tlscert.Ensure(filepath.Join(dir, "tls"), system.Hostname())
+		if err != nil {
+			log.Fatalf("tls certificate: %v", err)
+		}
+	}
+
+	a := &api.API{
+		Version:     version,
+		DataDir:     dir,
+		Servers:     mgr,
+		Stats:       sampler,
+		Activity:    activity,
+		Store:       st,
+		Auth:        au,
+		Jobs:        jb,
+		Web:         webFS,
+		Dev:         *dev,
+		Fingerprint: fingerprint,
+	}
+	handler := a.Handler()
+	srv := &http.Server{Addr: *listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+	var tlsSrv *http.Server
+	if *tlsListen != "" {
+		tlsSrv = &http.Server{
+			Addr:              *tlsListen,
+			Handler:           handler,
+			ReadHeaderTimeout: 10 * time.Second,
+			TLSConfig:         &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},
+			ErrorLog:          log.New(quietTLS{}, "", log.LstdFlags),
+		}
+		go func() {
+			log.Printf("HTTPS on https://%s (certificate SHA-256 %s)", *tlsListen, fingerprint)
+			if err := tlsSrv.ListenAndServeTLS("", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				log.Printf("https: %v", err)
+			}
+		}()
+	}
 
 	go func() {
 		log.Printf("BlockHost %s listening on http://%s (data: %s)", version, *listen, dir)
@@ -82,9 +171,13 @@ func main() {
 	}()
 
 	<-ctx.Done()
+	fmt.Fprintln(os.Stderr)
 	log.Printf("shutting down, stopping Minecraft servers...")
 	shutdownCtx, done := context.WithTimeout(context.Background(), 5*time.Second)
 	srv.Shutdown(shutdownCtx)
+	if tlsSrv != nil {
+		tlsSrv.Shutdown(shutdownCtx)
+	}
 	done()
 	mgr.Shutdown(60 * time.Second)
 	stopBg()

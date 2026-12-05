@@ -3,8 +3,10 @@ module blockhost/daemon
 go 1.26.0
 
 require (
+	github.com/creack/pty v1.1.24
 	github.com/gorilla/websocket v1.5.3
 	github.com/shirou/gopsutil/v4 v4.26.11
+	golang.org/x/crypto v0.60.0
 	modernc.org/sqlite v1.64.0
 )
 

@@ -1,0 +1,323 @@
+package system
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+)
+
+var ErrNotRoot = errors.New("this needs the daemon to run as root, as it does on BlockHost OS")
+
+type Error struct{ Msg string }
+
+func (e *Error) Error() string { return e.Msg }
+
+func IsRoot() bool { return os.Geteuid() == 0 }
+
+func HasSystemd() bool {
+	_, err := os.Stat("/run/systemd/system")
+	return err == nil
+}
+
+func run(ctx context.Context, name string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, name, args...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		msg := strings.TrimSpace(string(out))
+		if msg == "" {
+			msg = err.Error()
+		}
+		return "", &Error{Msg: fmt.Sprintf("%s: %s", name, msg)}
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+func needRoot() error {
+	if !IsRoot() {
+		return ErrNotRoot
+	}
+	if !HasSystemd() {
+		return &Error{Msg: "systemd is not running on this machine"}
+	}
+	return nil
+}
+
+func Hostname() string {
+	h, _ := os.Hostname()
+	return h
+}
+
+var hostnameRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+func ValidHostname(h string) bool {
+	return hostnameRe.MatchString(h)
+}
+
+func SetHostname(ctx context.Context, h string) error {
+	h = strings.ToLower(strings.TrimSpace(h))
+	if !ValidHostname(h) {
+		return &Error{Msg: "hostname may only use a-z, 0-9 and dashes, up to 63 characters"}
+	}
+	if err := needRoot(); err != nil {
+		return err
+	}
+	if _, err := run(ctx, "hostnamectl", "set-hostname", h); err != nil {
+		return err
+	}
+	updateHosts(h)
+	if _, err := exec.LookPath("avahi-set-host-name"); err == nil {
+		run(ctx, "avahi-set-host-name", h)
+	}
+	return nil
+}
+
+func updateHosts(h string) {
+	b, err := os.ReadFile("/etc/hosts")
+	if err != nil {
+		return
+	}
+	lines := strings.Split(string(b), "\n")
+	found := false
+	for i, l := range lines {
+		if strings.HasPrefix(l, "127.0.1.1") {
+			lines[i] = "127.0.1.1\t" + h
+			found = true
+		}
+	}
+	if !found {
+		lines = append([]string{"127.0.1.1\t" + h}, lines...)
+	}
+	os.WriteFile("/etc/hosts", []byte(strings.Join(lines, "\n")), 0o644)
+}
+
+func Timezone(ctx context.Context) string {
+	if HasSystemd() {
+		if tz, err := run(ctx, "timedatectl", "show", "-p", "Timezone", "--value"); err == nil && tz != "" {
+			return tz
+		}
+	}
+	if l, err := os.Readlink("/etc/localtime"); err == nil {
+		if i := strings.Index(l, "zoneinfo/"); i >= 0 {
+			return l[i+len("zoneinfo/"):]
+		}
+	}
+	if b, err := os.ReadFile("/etc/timezone"); err == nil {
+		return strings.TrimSpace(string(b))
+	}
+	return "UTC"
+}
+
+var tzRe = regexp.MustCompile(`^(Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific)/[A-Za-z0-9_+\-/]+$|^UTC$`)
+
+func Timezones() []string {
+	root := "/usr/share/zoneinfo"
+	var out []string
+	filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		rel, _ := filepath.Rel(root, p)
+		if strings.HasPrefix(rel, "posix/") || strings.HasPrefix(rel, "right/") {
+			return nil
+		}
+		if tzRe.MatchString(rel) {
+			out = append(out, rel)
+		}
+		return nil
+	})
+	if len(out) == 0 {
+		out = []string{"UTC"}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func ValidTimezone(tz string) bool {
+	if !tzRe.MatchString(tz) || strings.Contains(tz, "..") {
+		return false
+	}
+	_, err := os.Stat(filepath.Join("/usr/share/zoneinfo", tz))
+	return err == nil
+}
+
+func SetTimezone(ctx context.Context, tz string) error {
+	if !ValidTimezone(tz) {
+		return &Error{Msg: "unknown timezone"}
+	}
+	if err := needRoot(); err != nil {
+		return err
+	}
+	_, err := run(ctx, "timedatectl", "set-timezone", tz)
+	return err
+}
+
+type Service struct {
+	Available bool `json:"available"`
+	Enabled   bool `json:"enabled"`
+}
+
+func unitExists(unit string) bool {
+	for _, d := range []string{"/lib/systemd/system", "/usr/lib/systemd/system", "/etc/systemd/system"} {
+		if _, err := os.Stat(filepath.Join(d, unit+".service")); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+func ServiceState(ctx context.Context, unit string) Service {
+	s := Service{Available: HasSystemd() && unitExists(unit)}
+	if s.Available {
+		out, _ := exec.CommandContext(ctx, "systemctl", "is-active", unit).Output()
+		s.Enabled = strings.TrimSpace(string(out)) == "active"
+	}
+	return s
+}
+
+func SetService(ctx context.Context, unit string, on bool) error {
+	if err := needRoot(); err != nil {
+		return err
+	}
+	if !unitExists(unit) {
+		return &Error{Msg: unit + " is not installed"}
+	}
+	if on {
+		_, err := run(ctx, "systemctl", "enable", "--now", unit)
+		return err
+	}
+	_, err := run(ctx, "systemctl", "disable", "--now", unit)
+	return err
+}
+
+const (
+	SSHUnit      = "ssh"
+	SambaUnit    = "smbd"
+	SambaUser    = "blockhost"
+	sambaConf    = "/etc/samba/smb.conf"
+	sambaShare   = "/etc/samba/blockhost.conf"
+	sambaInclude = "include = " + sambaShare
+)
+
+func EnableSamba(ctx context.Context, serversDir, password string) error {
+	if err := needRoot(); err != nil {
+		return err
+	}
+	if !unitExists(SambaUnit) {
+		return &Error{Msg: "Samba is not installed"}
+	}
+	if _, err := exec.LookPath("smbpasswd"); err != nil {
+		return &Error{Msg: "smbpasswd is not installed"}
+	}
+	if _, err := run(ctx, "id", SambaUser); err != nil {
+		return &Error{Msg: "the " + SambaUser + " system user does not exist"}
+	}
+	share := fmt.Sprintf("[minecraft]\n   path = %s\n   browseable = yes\n   read only = no\n   valid users = %s\n   force user = %s\n   create mask = 0644\n   directory mask = 0755\n", serversDir, SambaUser, SambaUser)
+	if err := os.WriteFile(sambaShare, []byte(share), 0o644); err != nil {
+		return err
+	}
+	conf, err := os.ReadFile(sambaConf)
+	if err != nil {
+		return err
+	}
+	if !bytes.Contains(conf, []byte(sambaInclude)) {
+		f, err := os.OpenFile(sambaConf, os.O_APPEND|os.O_WRONLY, 0o644)
+		if err != nil {
+			return err
+		}
+		_, err = f.WriteString("\n" + sambaInclude + "\n")
+		f.Close()
+		if err != nil {
+			return err
+		}
+	}
+	cmd := exec.CommandContext(ctx, "smbpasswd", "-a", "-s", SambaUser)
+	cmd.Stdin = strings.NewReader(password + "\n" + password + "\n")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return &Error{Msg: "smbpasswd: " + strings.TrimSpace(string(out))}
+	}
+	if err := SetService(ctx, SambaUnit, true); err != nil {
+		return err
+	}
+	_, err = run(ctx, "systemctl", "reload-or-restart", SambaUnit)
+	return err
+}
+
+func DisableSamba(ctx context.Context) error {
+	return SetService(ctx, SambaUnit, false)
+}
+
+func Power(ctx context.Context, action string) error {
+	if err := needRoot(); err != nil {
+		return err
+	}
+	switch action {
+	case "reboot":
+		_, err := run(ctx, "systemctl", "reboot")
+		return err
+	case "shutdown":
+		_, err := run(ctx, "systemctl", "poweroff")
+		return err
+	}
+	return &Error{Msg: "unknown power action"}
+}
+
+func Upgrade(ctx context.Context, log func(string)) error {
+	if err := needRoot(); err != nil {
+		return err
+	}
+	env := append(os.Environ(), "DEBIAN_FRONTEND=noninteractive", "APT_LISTCHANGES_FRONTEND=none")
+	steps := [][]string{
+		{"apt-get", "update"},
+		{"apt-get", "-y", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", "full-upgrade"},
+		{"apt-get", "-y", "autoremove", "--purge"},
+		{"apt-get", "clean"},
+	}
+	for _, s := range steps {
+		log("$ " + strings.Join(s, " "))
+		cmd := exec.CommandContext(ctx, s[0], s[1:]...)
+		cmd.Env = env
+		pr, pw := io.Pipe()
+		cmd.Stdout = pw
+		cmd.Stderr = pw
+		if err := cmd.Start(); err != nil {
+			return err
+		}
+		done := make(chan struct{})
+		go func() {
+			sc := bufio.NewScanner(pr)
+			sc.Buffer(make([]byte, 64*1024), 1<<20)
+			for sc.Scan() {
+				log(sc.Text())
+			}
+			close(done)
+		}()
+		err := cmd.Wait()
+		pw.Close()
+		<-done
+		if err != nil {
+			return fmt.Errorf("%s failed: %w", s[0], err)
+		}
+	}
+	if _, err := os.Stat("/var/run/reboot-required"); err == nil {
+		log("A reboot is required to finish the update.")
+	}
+	return nil
+}
+
+func RebootRequired() bool {
+	_, err := os.Stat("/var/run/reboot-required")
+	return err == nil
+}

@@ -16,9 +16,6 @@ type paperVersion struct {
 			Version struct {
 				Minimum int `json:"minimum"`
 			} `json:"version"`
-			Flags struct {
-				Recommended []string `json:"recommended"`
-			} `json:"flags"`
 		} `json:"java"`
 	} `json:"version"`
 }
@@ -79,5 +76,5 @@ func (p *Paper) Resolve(ctx context.Context, version string) (*Artifact, error) 
 	if java == 0 {
 		java = 21
 	}
-	return &Artifact{URL: d.URL, SHA256: d.Checksums.SHA256, JavaMajor: java, JVMFlags: meta.Version.Java.Flags.Recommended}, nil
+	return &Artifact{URL: d.URL, SHA256: d.Checksums.SHA256, JavaMajor: java}, nil
 }

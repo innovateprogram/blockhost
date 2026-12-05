@@ -47,6 +47,21 @@ func (c *Console) broadcast(e Event) {
 	}
 }
 
+func (c *Console) Watch() (chan Event, func()) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	ch := make(chan Event, 512)
+	c.subs[ch] = struct{}{}
+	return ch, func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if _, ok := c.subs[ch]; ok {
+			delete(c.subs, ch)
+			close(ch)
+		}
+	}
+}
+
 func (c *Console) Subscribe() ([]string, chan Event, func()) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

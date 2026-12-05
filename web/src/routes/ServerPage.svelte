@@ -7,14 +7,27 @@
   import Meter from "../lib/components/Meter.svelte";
   import Chart from "../lib/components/Chart.svelte";
   import Console from "../lib/components/Console.svelte";
+  import Files from "./server/Files.svelte";
+  import Backups from "./server/Backups.svelte";
+  import ServerSettings from "./server/ServerSettings.svelte";
+  import Modal from "../lib/components/Modal.svelte";
+  import type { ServerTab } from "../lib/state.svelte";
 
-  let { id }: { id: string } = $props();
+  let { id, tab }: { id: string; tab: ServerTab } = $props();
+
+  const tabList: { id: ServerTab; label: string }[] = [
+    { id: "console", label: "Console" },
+    { id: "files", label: "Files" },
+    { id: "backups", label: "Backups" },
+    { id: "settings", label: "Settings" },
+  ];
 
   const sv = $derived(app.servers.find((s) => s.id === id));
-  let busy = $state(false);
+  type Action = "start" | "stop" | "restart" | "kill" | "install";
+  let pending = $state<Action | "delete" | null>(null);
   let error = $state("");
   let confirmDelete = $state(false);
-  let confirmTimer: number | undefined;
+  let deleteBackups = $state(false);
   let points = $state<ServerPoint[]>([]);
   let now = $state(Date.now());
 
@@ -31,7 +44,6 @@
     return () => {
       window.clearInterval(h);
       window.clearInterval(c);
-      window.clearTimeout(confirmTimer);
     };
   });
 
@@ -39,35 +51,59 @@
     if (sv && sv.state !== s) upsertServer({ ...sv, state: s });
   }
 
-  async function act(action: "start" | "stop" | "restart" | "kill" | "install") {
-    busy = true;
+  const optimistic: Partial<Record<Action, ServerState>> = {
+    start: "starting",
+    stop: "stopping",
+    restart: "stopping",
+    kill: "stopping",
+    install: "installing",
+  };
+
+  async function refreshServer() {
+    try {
+      upsertServer(await api.server(id));
+    } catch {}
+  }
+
+  async function act(action: Action) {
+    if (pending || !sv) return;
+    pending = action;
     error = "";
+    const next = optimistic[action];
+    if (next) upsertServer({ ...sv, state: next });
     try {
       upsertServer(await api.action(id, action));
     } catch (e) {
       error = (e as Error).message;
+      await refreshServer();
     } finally {
-      busy = false;
+      pending = null;
     }
   }
 
+  const transitional = $derived(
+    sv?.state === "starting" || sv?.state === "stopping" || sv?.state === "installing",
+  );
+
+  $effect(() => {
+    if (!transitional) return;
+    const t = window.setInterval(refreshServer, 1000);
+    return () => window.clearInterval(t);
+  });
+
   async function del() {
-    if (!confirmDelete) {
-      confirmDelete = true;
-      confirmTimer = window.setTimeout(() => (confirmDelete = false), 4000);
-      return;
-    }
-    busy = true;
+    pending = "delete";
     error = "";
     try {
-      await api.remove(id);
+      await api.remove(id, deleteBackups);
+      confirmDelete = false;
       removeServer(id);
       navigate("/");
     } catch (e) {
       error = (e as Error).message;
-    } finally {
-      busy = false;
       confirmDelete = false;
+    } finally {
+      pending = null;
     }
   }
 
@@ -103,18 +139,37 @@
     </div>
     <div class="actions">
       {#if sv.state === "install_failed"}
-        <button class="btn primary" disabled={busy} onclick={() => act("install")}>Retry install</button>
+        <button class="btn primary" disabled={!!pending} onclick={() => act("install")}>Retry install</button>
       {:else if canStart}
-        <button class="btn primary" disabled={busy} onclick={() => act("start")}>Start</button>
+        <button class="btn primary" disabled={!!pending} onclick={() => act("start")}>
+          {pending === "start" ? "Starting..." : "Start"}
+        </button>
       {:else}
-        <button class="btn" disabled={busy || !canStop} onclick={() => act("stop")}>Stop</button>
+        <button class="btn" disabled={!!pending || !canStop} onclick={() => act("stop")}>
+          {sv.state === "stopping" ? "Stopping..." : "Stop"}
+        </button>
       {/if}
-      <button class="btn" disabled={busy || !(canStart || canStop)} onclick={() => act("restart")}>Restart</button>
+      <button class="btn" disabled={!!pending || !(canStart || canStop)} onclick={() => act("restart")}>Restart</button>
       {#if sv.state === "stopping" || sv.state === "starting"}
-        <button class="btn danger" disabled={busy} onclick={() => act("kill")}>Kill</button>
+        <button
+          class="btn danger"
+          disabled={pending === "kill" || (!!pending && pending !== "stop" && pending !== "restart")}
+          title="End the Java process immediately without saving"
+          onclick={() => act("kill")}
+        >
+          {pending === "kill" ? "Killing..." : "Kill"}
+        </button>
       {/if}
-      <button class="btn danger" disabled={busy || !canDelete} onclick={del} title={canDelete ? "" : "Stop the server first"}>
-        {confirmDelete ? "Confirm delete" : "Delete"}
+      <button
+        class="btn danger"
+        disabled={!!pending || !canDelete}
+        onclick={() => {
+          deleteBackups = false;
+          confirmDelete = true;
+        }}
+        title={canDelete ? "" : "Stop the server first"}
+      >
+        Delete
       </button>
     </div>
   </div>
@@ -124,6 +179,23 @@
     <div class="error-box">{sv.error}</div>
   {/if}
 
+  {#if sv.task}
+    <div class="warn-box task">A {sv.task} is in progress.</div>
+  {/if}
+
+  <nav class="tabs" aria-label="Server sections">
+    {#each tabList as t}
+      <a href="#/servers/{sv.id}/{t.id}" class:active={tab === t.id}>{t.label}</a>
+    {/each}
+  </nav>
+
+  {#if tab === "files"}
+    <Files serverId={sv.id} running={sv.state === "running" || sv.state === "starting"} />
+  {:else if tab === "backups"}
+    <Backups serverId={sv.id} stopped={sv.state === "stopped" || sv.state === "crashed"} task={sv.task} />
+  {:else if tab === "settings"}
+    <ServerSettings server={sv} />
+  {:else}
   <div class="layout">
     <div class="console-wrap">
       <Console serverId={sv.id} serverState={sv.state} onstate={onState} />
@@ -179,9 +251,44 @@
       </div>
     </aside>
   </div>
+  {/if}
+
+  {#if confirmDelete}
+    <Modal title="Delete {sv.name}" onclose={() => (confirmDelete = false)}>
+      <p class="modal-text">Permanently delete this server and all of its files, including the world? This cannot be undone.</p>
+      <label class="check-row">
+        <input type="checkbox" bind:checked={deleteBackups} />
+        <span>Also delete its backups</span>
+      </label>
+      <p class="muted modal-note">
+        {deleteBackups ? "The backups will be deleted too." : "Backups are kept in the backups folder in the BlockHost data directory."}
+      </p>
+      {#snippet actions()}
+        <button class="btn" onclick={() => (confirmDelete = false)}>Cancel</button>
+        <button class="btn danger" disabled={pending === "delete"} onclick={del}>
+          {pending === "delete" ? "Deleting..." : deleteBackups ? "Delete server and backups" : "Delete server"}
+        </button>
+      {/snippet}
+    </Modal>
+  {/if}
 {/if}
 
 <style>
+  .modal-text {
+    margin: 0;
+    font-size: 14px;
+  }
+  .check-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  .modal-note {
+    margin: 0;
+    font-size: 12px;
+  }
   .missing {
     padding: 48px;
     display: flex;
@@ -231,7 +338,11 @@
     flex-wrap: wrap;
     gap: 12px;
   }
-  .error-box {
+  .error-box,
+  .task {
+    margin-bottom: 16px;
+  }
+  .tabs {
     margin-bottom: 16px;
   }
   .layout {
@@ -241,7 +352,7 @@
     align-items: start;
   }
   .console-wrap {
-    height: calc(100vh - 230px);
+    height: calc(100vh - 290px);
     min-height: 420px;
     position: sticky;
     top: 80px;

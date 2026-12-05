@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"blockhost/daemon/internal/java"
+	"blockhost/daemon/internal/jobs"
 	"blockhost/daemon/internal/runtimes"
 	"blockhost/daemon/internal/store"
 )
@@ -38,6 +39,8 @@ type Manager struct {
 	java      *java.Manager
 	providers map[string]runtimes.Provider
 	totalMem  uint64
+	jobs      *jobs.Jobs
+	active    func() bool
 
 	mu        sync.RWMutex
 	instances map[string]*Instance
@@ -52,8 +55,10 @@ type CreateRequest struct {
 	EULA    bool   `json:"eula"`
 }
 
-func NewManager(ctx context.Context, dataDir string, st *store.Store, jm *java.Manager, providers map[string]runtimes.Provider, totalMem uint64) (*Manager, error) {
+func NewManager(ctx context.Context, dataDir string, st *store.Store, jm *java.Manager, providers map[string]runtimes.Provider, totalMem uint64, jb *jobs.Jobs, active func() bool) (*Manager, error) {
 	m := &Manager{
+		jobs:      jb,
+		active:    active,
 		ctx:       ctx,
 		dataDir:   dataDir,
 		store:     st,
@@ -120,6 +125,14 @@ func (m *Manager) Get(id string) (View, error) {
 		return View{}, err
 	}
 	return in.View(), nil
+}
+
+func (m *Manager) Dir(id string) (string, error) {
+	in, err := m.get(id)
+	if err != nil {
+		return "", err
+	}
+	return in.dir, nil
 }
 
 func (m *Manager) Console(id string) (*Console, error) {
@@ -278,7 +291,6 @@ func (m *Manager) doInstall(in *Instance, log func(string)) error {
 		return err
 	}
 	cfg.JavaMajor = art.JavaMajor
-	cfg.JVMFlags = art.JVMFlags
 	cfg.Installed = true
 	if err := writeProperties(in.dir, cfg); err != nil {
 		return err
@@ -302,7 +314,9 @@ func writeProperties(dir string, cfg store.Server) error {
 			"broadcast-rcon-to-ops": "false",
 		},
 		map[string]string{
-			"motd": cfg.Name,
+			"motd":                escapeProp(cfg.Name),
+			"view-distance":       "8",
+			"simulation-distance": "6",
 		})
 }
 
@@ -322,6 +336,9 @@ func (m *Manager) startLocked(in *Instance) error {
 	default:
 		return conflict("server is %s", in.state)
 	}
+	if in.task == "restore" {
+		return conflict("a backup is being restored")
+	}
 	in.stopReq = false
 	in.lastError = ""
 	in.gen++
@@ -337,6 +354,7 @@ func (m *Manager) Stop(id string) error {
 	}
 	in.mu.Lock()
 	defer in.mu.Unlock()
+	in.restartPending = false
 	return in.stopLocked()
 }
 
@@ -346,8 +364,18 @@ func (m *Manager) Kill(id string) error {
 		return err
 	}
 	in.mu.Lock()
-	defer in.mu.Unlock()
-	return in.killLocked()
+	exited := in.exited
+	live := in.cmd != nil
+	err = in.killLocked()
+	in.mu.Unlock()
+	if err != nil || !live || exited == nil {
+		return err
+	}
+	select {
+	case <-exited:
+	case <-time.After(5 * time.Second):
+	}
+	return nil
 }
 
 func (m *Manager) Restart(id string) error {
@@ -371,11 +399,13 @@ func (m *Manager) Restart(id string) error {
 	if exited == nil {
 		return m.startLocked(in)
 	}
+	in.restartPending = true
 	go func() {
 		<-exited
 		in.mu.Lock()
 		defer in.mu.Unlock()
-		if in.state == StateStopped {
+		if in.state == StateStopped && in.restartPending {
+			in.restartPending = false
 			m.startLocked(in)
 		}
 	}()
@@ -390,7 +420,7 @@ func (m *Manager) Command(id, cmd string) error {
 	return in.command(cmd)
 }
 
-func (m *Manager) Delete(id string) error {
+func (m *Manager) Delete(id string, deleteBackups bool) error {
 	in, err := m.get(id)
 	if err != nil {
 		return err
@@ -402,6 +432,10 @@ func (m *Manager) Delete(id string) error {
 		in.mu.Unlock()
 		return conflict("stop the server before deleting it")
 	}
+	if in.task != "" {
+		in.mu.Unlock()
+		return conflict("wait for the %s to finish", in.task)
+	}
 	in.setState(StateDeleted)
 	in.mu.Unlock()
 	m.mu.Lock()
@@ -409,6 +443,9 @@ func (m *Manager) Delete(id string) error {
 	m.mu.Unlock()
 	if err := m.store.DeleteServer(id); err != nil {
 		return err
+	}
+	if deleteBackups {
+		os.RemoveAll(m.backupDir(id))
 	}
 	return os.RemoveAll(in.dir)
 }
@@ -427,23 +464,35 @@ func (m *Manager) Samples() []store.ServerSample {
 }
 
 func (m *Manager) Run(ctx context.Context) {
-	t := time.NewTicker(3 * time.Second)
+	go m.runScheduler(ctx)
+	t := time.NewTicker(time.Second)
 	defer t.Stop()
+	var last time.Time
+	wasActive := true
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			var wg sync.WaitGroup
-			for _, in := range m.all() {
-				wg.Add(1)
-				go func(in *Instance) {
-					defer wg.Done()
-					in.poll()
-				}(in)
-			}
-			wg.Wait()
 		}
+		active := m.active()
+		if active && time.Since(last) < 5*time.Second {
+			continue
+		}
+		if !active && !wasActive {
+			continue
+		}
+		wasActive = active
+		last = time.Now()
+		var wg sync.WaitGroup
+		for _, in := range m.all() {
+			wg.Add(1)
+			go func(in *Instance) {
+				defer wg.Done()
+				in.poll(active)
+			}(in)
+		}
+		wg.Wait()
 	}
 }
 

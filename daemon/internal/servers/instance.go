@@ -60,6 +60,9 @@ type Instance struct {
 	rcon     *rcon.Client
 	tpsMode  string
 	lastRcon time.Time
+
+	task           string
+	restartPending bool
 }
 
 type View struct {
@@ -79,6 +82,7 @@ type View struct {
 	PlayerCount int        `json:"playerCount"`
 	MaxPlayers  int        `json:"maxPlayers"`
 	TPS         *float64   `json:"tps"`
+	Task        string     `json:"task,omitempty"`
 	CreatedAt   time.Time  `json:"createdAt"`
 }
 
@@ -111,6 +115,7 @@ func (in *Instance) View() View {
 		PlayerCount: in.playerCount,
 		MaxPlayers:  in.maxPlayers,
 		TPS:         in.tps,
+		Task:        in.task,
 		CreatedAt:   in.cfg.CreatedAt,
 	}
 	if in.cmd != nil {
@@ -160,7 +165,7 @@ func (m *Manager) launch(in *Instance, gen int) {
 	}
 	mem := strconv.Itoa(in.cfg.RAMMB) + "M"
 	args := []string{"-Xms" + mem, "-Xmx" + mem}
-	args = append(args, in.cfg.JVMFlags...)
+	args = append(args, aikarFlags(in.cfg.RAMMB)...)
 	args = append(args, "-jar", "server.jar", "nogui")
 	cmd := exec.Command(bin, args...)
 	cmd.Dir = in.dir
@@ -281,6 +286,7 @@ func (in *Instance) stopLocked() error {
 }
 
 func (in *Instance) killLocked() error {
+	in.restartPending = false
 	if in.cmd == nil {
 		if in.state == StateStarting {
 			in.stopReq = true
@@ -293,6 +299,16 @@ func (in *Instance) killLocked() error {
 	in.stopReq = true
 	in.logf("Killing server process.")
 	return syscall.Kill(-in.cmd.Process.Pid, syscall.SIGKILL)
+}
+
+func (in *Instance) sendQuiet(cmd string) error {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	if in.stdin == nil {
+		return conflict("server is not running")
+	}
+	_, err := io.WriteString(in.stdin, cmd+"\n")
+	return err
 }
 
 func (in *Instance) command(cmd string) error {
@@ -311,6 +327,7 @@ func (in *Instance) command(cmd string) error {
 	}
 	if c := strings.TrimPrefix(strings.TrimSpace(cmd), "/"); c == "stop" || c == "end" {
 		in.stopReq = true
+		in.restartPending = false
 		in.setState(StateStopping)
 	}
 	return nil
@@ -324,9 +341,12 @@ var (
 	rateRe  = regexp.MustCompile(`Target tick rate: ([0-9.]+)`)
 )
 
-func (in *Instance) poll() {
+func (in *Instance) poll(active bool) {
 	in.mu.Lock()
 	state := in.state
+	if !active {
+		state = StateStopped
+	}
 	proc := in.proc
 	cfg := in.cfg
 	client := in.rcon

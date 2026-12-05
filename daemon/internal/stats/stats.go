@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/shirou/gopsutil/v4/cpu"
@@ -146,25 +147,34 @@ func cpuTemp() *float64 {
 	return nil
 }
 
-func (s *Sampler) Run(ctx context.Context) {
-	tick := time.NewTicker(2 * time.Second)
+func (s *Sampler) Run(ctx context.Context, active func() bool) {
+	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
-	n := 0
+	var last, lastRecord, lastPrune time.Time
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-			s.sample()
-			n++
-			if n%5 == 0 {
-				s.record()
+		}
+		if time.Since(lastPrune) > time.Hour {
+			lastPrune = time.Now()
+			if err := s.store.Prune(time.Now().Add(-7 * 24 * time.Hour).Unix()); err != nil {
+				log.Printf("prune stats: %v", err)
 			}
-			if n%1800 == 0 {
-				if err := s.store.Prune(time.Now().Add(-7 * 24 * time.Hour).Unix()); err != nil {
-					log.Printf("prune stats: %v", err)
-				}
-			}
+		}
+		if !active() {
+			s.lastNet = time.Time{}
+			continue
+		}
+		if time.Since(last) < 5*time.Second {
+			continue
+		}
+		last = time.Now()
+		s.sample()
+		if time.Since(lastRecord) >= 10*time.Second {
+			lastRecord = time.Now()
+			s.record()
 		}
 	}
 }
@@ -185,4 +195,32 @@ func (s *Sampler) record() {
 			log.Printf("record server stats: %v", err)
 		}
 	}
+}
+
+type Activity struct {
+	last  atomic.Int64
+	conns atomic.Int32
+}
+
+func NewActivity() *Activity {
+	a := &Activity{}
+	a.Touch()
+	return a
+}
+
+func (a *Activity) Touch() {
+	a.last.Store(time.Now().UnixNano())
+}
+
+func (a *Activity) Open() func() {
+	a.conns.Add(1)
+	a.Touch()
+	return func() {
+		a.conns.Add(-1)
+		a.Touch()
+	}
+}
+
+func (a *Activity) Active() bool {
+	return a.conns.Load() > 0 || time.Since(time.Unix(0, a.last.Load())) < 30*time.Second
 }

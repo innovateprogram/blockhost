@@ -18,9 +18,12 @@ type Server struct {
 	RconPort     int       `json:"rconPort"`
 	RconPassword string    `json:"rconPassword"`
 	JavaMajor    int       `json:"javaMajor"`
-	JVMFlags     []string  `json:"jvmFlags"`
 	Installed    bool      `json:"installed"`
 	CreatedAt    time.Time `json:"createdAt"`
+
+	BackupEnabled       bool `json:"backupEnabled"`
+	BackupIntervalHours int  `json:"backupIntervalHours"`
+	BackupKeep          int  `json:"backupKeep"`
 }
 
 type HostSample struct {
@@ -59,6 +62,11 @@ CREATE TABLE IF NOT EXISTS server_stats (
 	ts INTEGER NOT NULL, server_id TEXT NOT NULL, cpu REAL, mem INTEGER, players INTEGER, tps REAL
 );
 CREATE INDEX IF NOT EXISTS server_stats_idx ON server_stats(server_id, ts);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS tokens (
+	id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, name TEXT NOT NULL,
+	created INTEGER NOT NULL, last_used INTEGER NOT NULL, expires INTEGER NOT NULL
+);
 `
 
 func Open(path string) (*Store, error) {
@@ -192,5 +200,91 @@ func (s *Store) Prune(before int64) error {
 		return err
 	}
 	_, err := s.db.Exec(`DELETE FROM server_stats WHERE ts < ?`, before)
+	return err
+}
+
+func (s *Store) Setting(key string) (string, bool, error) {
+	var v string
+	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, key).Scan(&v)
+	if err == sql.ErrNoRows {
+		return "", false, nil
+	}
+	return v, err == nil, err
+}
+
+func (s *Store) SetSetting(key, value string) error {
+	_, err := s.db.Exec(`INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value)
+	return err
+}
+
+func (s *Store) DeleteSetting(key string) error {
+	_, err := s.db.Exec(`DELETE FROM settings WHERE key = ?`, key)
+	return err
+}
+
+type Token struct {
+	ID       string `json:"id"`
+	Hash     string `json:"-"`
+	Kind     string `json:"kind"`
+	Name     string `json:"name"`
+	Created  int64  `json:"created"`
+	LastUsed int64  `json:"lastUsed"`
+	Expires  int64  `json:"expires"`
+}
+
+func (s *Store) InsertToken(t Token) error {
+	_, err := s.db.Exec(`INSERT INTO tokens(id, hash, kind, name, created, last_used, expires) VALUES(?,?,?,?,?,?,?)`,
+		t.ID, t.Hash, t.Kind, t.Name, t.Created, t.LastUsed, t.Expires)
+	return err
+}
+
+func (s *Store) TokenByHash(hash string) (Token, bool, error) {
+	var t Token
+	err := s.db.QueryRow(`SELECT id, hash, kind, name, created, last_used, expires FROM tokens WHERE hash = ?`, hash).
+		Scan(&t.ID, &t.Hash, &t.Kind, &t.Name, &t.Created, &t.LastUsed, &t.Expires)
+	if err == sql.ErrNoRows {
+		return t, false, nil
+	}
+	return t, err == nil, err
+}
+
+func (s *Store) TouchToken(id string, lastUsed, expires int64) error {
+	_, err := s.db.Exec(`UPDATE tokens SET last_used = ?, expires = ? WHERE id = ?`, lastUsed, expires, id)
+	return err
+}
+
+func (s *Store) Tokens(kind string) ([]Token, error) {
+	rows, err := s.db.Query(`SELECT id, hash, kind, name, created, last_used, expires FROM tokens WHERE kind = ? ORDER BY created`, kind)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Token{}
+	for rows.Next() {
+		var t Token
+		if err := rows.Scan(&t.ID, &t.Hash, &t.Kind, &t.Name, &t.Created, &t.LastUsed, &t.Expires); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) DeleteToken(id string) (bool, error) {
+	res, err := s.db.Exec(`DELETE FROM tokens WHERE id = ?`, id)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+func (s *Store) DeleteTokens(kind string) error {
+	_, err := s.db.Exec(`DELETE FROM tokens WHERE kind = ?`, kind)
+	return err
+}
+
+func (s *Store) PruneTokens(now int64) error {
+	_, err := s.db.Exec(`DELETE FROM tokens WHERE expires > 0 AND expires < ?`, now)
 	return err
 }

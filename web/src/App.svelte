@@ -1,12 +1,21 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { app, startPolling, toggleTheme } from "./lib/state.svelte";
+  import { app, loadAuth, toggleTheme } from "./lib/state.svelte";
   import Dashboard from "./routes/Dashboard.svelte";
   import NewServer from "./routes/NewServer.svelte";
   import ServerPage from "./routes/ServerPage.svelte";
+  import Terminal from "./routes/Terminal.svelte";
+  import Settings from "./routes/Settings.svelte";
+  import AuthScreen from "./routes/AuthScreen.svelte";
 
-  onMount(startPolling);
+  onMount(loadAuth);
 </script>
+
+{#if !app.auth}
+  <div class="boot mono muted">{app.offline ? "Waiting for the BlockHost daemon..." : "Loading..."}</div>
+{:else if !app.auth.setupDone || !app.auth.authenticated}
+  <AuthScreen />
+{:else}
 
 <header class="topbar">
   <a class="brand" href="#/">
@@ -14,7 +23,9 @@
     <span class="mono">BLOCKHOST</span>
   </a>
   <nav>
-    <a href="#/" class:active={app.route.name !== "new"}>Servers</a>
+    <a href="#/" class:active={app.route.name === "dashboard" || app.route.name === "new" || app.route.name === "server"}>Servers</a>
+    <a href="#/terminal" class:active={app.route.name === "terminal"}>Terminal</a>
+    <a href="#/settings" class:active={app.route.name === "settings"}>Settings</a>
   </nav>
   <div class="right">
     {#if app.offline}
@@ -33,14 +44,25 @@
     <Dashboard />
   {:else if app.route.name === "new"}
     <NewServer />
+  {:else if app.route.name === "terminal"}
+    <Terminal />
+  {:else if app.route.name === "settings"}
+    <Settings />
   {:else if app.route.name === "server"}
     {#key app.route.id}
-      <ServerPage id={app.route.id} />
+      <ServerPage id={app.route.id} tab={app.route.tab} />
     {/key}
   {/if}
 </main>
+{/if}
 
 <style>
+  .boot {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    font-size: 13px;
+  }
   .topbar {
     position: sticky;
     top: 0;

@@ -4,9 +4,9 @@
   import { app, navigate, upsertServer } from "../lib/state.svelte";
   import { mb } from "../lib/format";
 
-  const types: { id: ServerType; label: string; desc: string }[] = [
+  const types: { id: ServerType; label: string; desc: string; recommended?: boolean }[] = [
+    { id: "paper", label: "Paper", desc: "Fastest on old hardware. Supports Bukkit and Paper plugins.", recommended: true },
     { id: "vanilla", label: "Vanilla", desc: "The official Mojang server." },
-    { id: "paper", label: "Paper", desc: "Fast, supports Bukkit and Paper plugins." },
     { id: "fabric", label: "Fabric", desc: "Lightweight loader for Fabric mods." },
   ];
 
@@ -98,7 +98,7 @@
         {#each types as t}
           <label class="type" class:on={type === t.id}>
             <input type="radio" name="type" value={t.id} bind:group={type} />
-            <span class="type-name mono">{t.label}</span>
+            <span class="type-name mono">{t.label}{#if t.recommended}<span class="rec">Recommended</span>{/if}</span>
             <span class="type-desc muted">{t.desc}</span>
           </label>
         {/each}
@@ -232,6 +232,15 @@
     width: 10px;
     height: 10px;
     border: 2px solid var(--muted);
+  }
+  .rec {
+    margin-left: auto;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    background: var(--accent);
+    color: var(--accent-text);
+    padding: 1px 6px;
   }
   .type-desc {
     font-size: 12px;

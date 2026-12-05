@@ -1,10 +1,12 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -14,20 +16,35 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"blockhost/daemon/internal/auth"
+	"blockhost/daemon/internal/files"
+	"blockhost/daemon/internal/jobs"
 	"blockhost/daemon/internal/servers"
 	"blockhost/daemon/internal/stats"
 	"blockhost/daemon/internal/store"
+	"blockhost/daemon/internal/system"
 )
 
 type API struct {
-	Version  string
-	Servers  *servers.Manager
-	Stats    *stats.Sampler
-	Store    *store.Store
-	Web      fs.FS
-	Dev      bool
-	upgrader websocket.Upgrader
+	Version     string
+	DataDir     string
+	Servers     *servers.Manager
+	Stats       *stats.Sampler
+	Activity    *stats.Activity
+	Store       *store.Store
+	Auth        *auth.Auth
+	Jobs        *jobs.Jobs
+	Web         fs.FS
+	Dev         bool
+	Fingerprint string
+	upgrader    websocket.Upgrader
 }
+
+type ctxKey int
+
+const tokenKey ctxKey = 1
+
+const cookieName = "bh_session"
 
 func (a *API) Handler() http.Handler {
 	a.upgrader = websocket.Upgrader{
@@ -36,23 +53,86 @@ func (a *API) Handler() http.Handler {
 		CheckOrigin:     a.checkOrigin,
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/discover", a.discover)
-	mux.HandleFunc("GET /api/system", a.system)
-	mux.HandleFunc("GET /api/stats", a.stats)
-	mux.HandleFunc("GET /api/stats/history", a.hostHistory)
-	mux.HandleFunc("GET /api/versions/{type}", a.versions)
-	mux.HandleFunc("GET /api/servers", a.listServers)
-	mux.HandleFunc("POST /api/servers", a.createServer)
-	mux.HandleFunc("GET /api/servers/{id}", a.getServer)
-	mux.HandleFunc("DELETE /api/servers/{id}", a.deleteServer)
-	mux.HandleFunc("POST /api/servers/{id}/{action}", a.serverAction)
-	mux.HandleFunc("GET /api/servers/{id}/history", a.serverHistory)
-	mux.HandleFunc("GET /api/servers/{id}/console", a.console)
+	pub := func(pattern string, h http.HandlerFunc) { mux.HandleFunc(pattern, h) }
+	priv := func(pattern string, h http.HandlerFunc) { mux.Handle(pattern, a.requireAuth(h)) }
+
+	pub("GET /api/discover", a.discover)
+	pub("GET /api/auth/state", a.authState)
+	pub("POST /api/setup", a.setup)
+	pub("GET /api/setup/timezones", a.timezones)
+	pub("POST /api/auth/login", a.login)
+	pub("POST /api/auth/pair", a.pair)
+	priv("POST /api/auth/logout", a.logout)
+	priv("PUT /api/auth/password", a.changePassword)
+	priv("GET /api/tokens", a.listTokens)
+	priv("DELETE /api/tokens/{tid}", a.revokeToken)
+	priv("GET /api/prefs", a.getPrefs)
+	priv("PUT /api/prefs", a.putPrefs)
+
+	priv("GET /api/system", a.system)
+	priv("GET /api/stats", a.stats)
+	priv("GET /api/stats/history", a.hostHistory)
+	priv("GET /api/system/settings", a.systemSettings)
+	priv("GET /api/system/timezones", a.timezones)
+	priv("PUT /api/system/hostname", a.setHostname)
+	priv("PUT /api/system/timezone", a.setTimezone)
+	priv("PUT /api/system/ssh", a.setSSH)
+	priv("PUT /api/system/samba", a.setSamba)
+	priv("POST /api/system/update", a.systemUpdate)
+	priv("POST /api/system/{action}", a.power)
+	priv("GET /api/jobs/{jid}", a.getJob)
+	priv("GET /api/terminal", a.terminal)
+
+	priv("GET /api/versions/{type}", a.versions)
+	priv("GET /api/servers", a.listServers)
+	priv("POST /api/servers", a.createServer)
+	priv("GET /api/servers/{id}", a.getServer)
+	priv("PATCH /api/servers/{id}", a.updateServer)
+	priv("DELETE /api/servers/{id}", a.deleteServer)
+	priv("POST /api/servers/{id}/{action}", a.serverAction)
+	priv("GET /api/servers/{id}/history", a.serverHistory)
+	priv("GET /api/servers/{id}/console", a.console)
+	priv("GET /api/servers/{id}/jobs", a.serverJobs)
+	priv("GET /api/servers/{id}/properties", a.getProperties)
+	priv("PUT /api/servers/{id}/properties", a.putProperties)
+	priv("GET /api/servers/{id}/players/{list}", a.getPlayers)
+	priv("POST /api/servers/{id}/players/{list}", a.addPlayer)
+	priv("DELETE /api/servers/{id}/players/{list}/{name}", a.removePlayer)
+	priv("POST /api/servers/{id}/pregen", a.pregen)
+	priv("DELETE /api/servers/{id}/pregen", a.cancelPregen)
+
+	priv("GET /api/servers/{id}/files", a.listFiles)
+	priv("GET /api/servers/{id}/files/content", a.readFile)
+	priv("PUT /api/servers/{id}/files/content", a.writeFile)
+	priv("GET /api/servers/{id}/files/download", a.downloadFile)
+	priv("PUT /api/servers/{id}/files/upload", a.uploadChunk)
+	priv("POST /api/servers/{id}/files/mkdir", a.mkdir)
+	priv("POST /api/servers/{id}/files/rename", a.renameFile)
+	priv("POST /api/servers/{id}/files/delete", a.deleteFiles)
+	priv("POST /api/servers/{id}/files/extract", a.extract)
+
+	priv("GET /api/servers/{id}/backups", a.listBackups)
+	priv("POST /api/servers/{id}/backups", a.createBackup)
+	priv("GET /api/servers/{id}/backups/schedule", a.getSchedule)
+	priv("PUT /api/servers/{id}/backups/schedule", a.putSchedule)
+	priv("GET /api/servers/{id}/backups/{name}", a.downloadBackup)
+	priv("DELETE /api/servers/{id}/backups/{name}", a.deleteBackup)
+	priv("POST /api/servers/{id}/backups/{name}/restore", a.restoreBackup)
+
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
 	})
 	mux.Handle("/", a.static())
-	return logRequests(mux)
+	return securityHeaders(logRequests(mux))
+}
+
+func securityHeaders(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		h.ServeHTTP(w, r)
+	})
 }
 
 func (a *API) checkOrigin(r *http.Request) bool {
@@ -67,10 +147,64 @@ func (a *API) checkOrigin(r *http.Request) bool {
 	return strings.EqualFold(u.Host, r.Host)
 }
 
+func bearer(r *http.Request) string {
+	h := r.Header.Get("Authorization")
+	if len(h) > 7 && strings.EqualFold(h[:7], "bearer ") {
+		return strings.TrimSpace(h[7:])
+	}
+	return ""
+}
+
+func (a *API) requireAuth(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !a.Auth.SetupDone() {
+			writeError(w, http.StatusForbidden, "setup is not finished")
+			return
+		}
+		plain := bearer(r)
+		viaCookie := false
+		if plain == "" {
+			if c, err := r.Cookie(cookieName); err == nil {
+				plain = c.Value
+				viaCookie = true
+			}
+		}
+		t, ok := a.Auth.Verify(plain)
+		if !ok {
+			writeError(w, http.StatusUnauthorized, "not logged in")
+			return
+		}
+		if viaCookie && r.Method != http.MethodGet && r.Method != http.MethodHead && !a.checkOrigin(r) {
+			writeError(w, http.StatusForbidden, "cross-origin request refused")
+			return
+		}
+		a.Activity.Touch()
+		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), tokenKey, t)))
+	})
+}
+
+func currentToken(r *http.Request) store.Token {
+	t, _ := r.Context().Value(tokenKey).(store.Token)
+	return t
+}
+
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+func isLoopback(r *http.Request) bool {
+	ip := net.ParseIP(clientIP(r))
+	return ip != nil && ip.IsLoopback()
+}
+
 func logRequests(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/") {
-			log.Printf("%s %s", r.Method, r.URL.Path)
+		if r.Method != http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasSuffix(r.URL.Path, "/files/upload") {
+			log.Printf("%s %s %s", clientIP(r), r.Method, r.URL.Path)
 		}
 		h.ServeHTTP(w, r)
 	})
@@ -89,20 +223,46 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 
 func writeErr(w http.ResponseWriter, err error) {
 	var e *servers.Error
-	if errors.As(err, &e) {
+	var se *system.Error
+	var oe *files.OffsetError
+	switch {
+	case errors.As(err, &e):
 		writeError(w, e.Code, e.Msg)
-		return
+	case errors.As(err, &oe):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": oe.Error(), "expected": oe.Expected})
+	case errors.As(err, &se):
+		writeError(w, http.StatusBadGateway, se.Msg)
+	case errors.Is(err, system.ErrNotRoot):
+		writeError(w, http.StatusNotImplemented, err.Error())
+	case errors.Is(err, files.ErrOutside), errors.Is(err, files.ErrBadName), errors.Is(err, files.ErrRoot):
+		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, files.ErrNotText), errors.Is(err, files.ErrTooLarge):
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+	case errors.Is(err, fs.ErrNotExist):
+		writeError(w, http.StatusNotFound, "not found")
+	case errors.Is(err, fs.ErrExist):
+		writeError(w, http.StatusConflict, "already exists")
+	default:
+		log.Printf("error: %v", err)
+		writeError(w, http.StatusInternalServerError, err.Error())
 	}
-	log.Printf("error: %v", err)
-	writeError(w, http.StatusInternalServerError, err.Error())
+}
+
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(v); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return false
+	}
+	return true
 }
 
 func (a *API) discover(w http.ResponseWriter, r *http.Request) {
-	h := a.Stats.Current()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"service":  "blockhost",
-		"version":  a.Version,
-		"hostname": h.Hostname,
+		"service":     "blockhost",
+		"version":     a.Version,
+		"hostname":    system.Hostname(),
+		"setupDone":   a.Auth.SetupDone(),
+		"fingerprint": a.Fingerprint,
 	})
 }
 
@@ -110,7 +270,7 @@ func (a *API) system(w http.ResponseWriter, r *http.Request) {
 	h := a.Stats.Current()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"version":  a.Version,
-		"hostname": h.Hostname,
+		"hostname": system.Hostname(),
 		"os":       h.OS,
 		"kernel":   h.Kernel,
 		"cpuModel": h.CPUModel,
@@ -149,189 +309,14 @@ func (a *API) hostHistory(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"step": step, "points": h})
 }
 
-func (a *API) serverHistory(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	if _, err := a.Servers.Get(id); err != nil {
-		writeErr(w, err)
-		return
-	}
-	since, step := historyRange(r)
-	h, err := a.Store.ServerHistory(id, since, step)
-	if err != nil {
-		writeErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"step": step, "points": h})
-}
-
-func (a *API) versions(w http.ResponseWriter, r *http.Request) {
-	p, ok := a.Servers.Providers()[r.PathValue("type")]
+func (a *API) getJob(w http.ResponseWriter, r *http.Request) {
+	j, ok := a.Jobs.Get(r.PathValue("jid"))
 	if !ok {
-		writeError(w, http.StatusNotFound, "unknown server type")
+		writeError(w, http.StatusNotFound, "job not found")
 		return
 	}
-	v, err := p.Versions(r.Context())
-	if err != nil {
-		writeError(w, http.StatusBadGateway, "could not fetch versions: "+err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, v)
-}
-
-func (a *API) listServers(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, a.Servers.List())
-}
-
-func (a *API) getServer(w http.ResponseWriter, r *http.Request) {
-	v, err := a.Servers.Get(r.PathValue("id"))
-	if err != nil {
-		writeErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, v)
-}
-
-func (a *API) createServer(w http.ResponseWriter, r *http.Request) {
-	var req servers.CreateRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
-		return
-	}
-	v, err := a.Servers.Create(req)
-	if err != nil {
-		writeErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, v)
-}
-
-func (a *API) deleteServer(w http.ResponseWriter, r *http.Request) {
-	if err := a.Servers.Delete(r.PathValue("id")); err != nil {
-		writeErr(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-func (a *API) serverAction(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	var err error
-	switch r.PathValue("action") {
-	case "start":
-		err = a.Servers.Start(id)
-	case "stop":
-		err = a.Servers.Stop(id)
-	case "restart":
-		err = a.Servers.Restart(id)
-	case "kill":
-		err = a.Servers.Kill(id)
-	case "install":
-		err = a.Servers.Install(id)
-	case "command":
-		var body struct {
-			Command string `json:"command"`
-		}
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<14)).Decode(&body) != nil {
-			writeError(w, http.StatusBadRequest, "invalid request body")
-			return
-		}
-		err = a.Servers.Command(id, body.Command)
-	default:
-		writeError(w, http.StatusNotFound, "unknown action")
-		return
-	}
-	if err != nil {
-		writeErr(w, err)
-		return
-	}
-	v, err := a.Servers.Get(id)
-	if err != nil {
-		writeErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, v)
-}
-
-type wsOut struct {
-	Type  string   `json:"t"`
-	Data  string   `json:"d,omitempty"`
-	Lines []string `json:"lines,omitempty"`
-}
-
-func (a *API) console(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	con, err := a.Servers.Console(id)
-	if err != nil {
-		writeErr(w, err)
-		return
-	}
-	conn, err := a.upgrader.Upgrade(w, r, nil)
-	if err != nil {
-		return
-	}
-	defer conn.Close()
-	backlog, ch, cancel := con.Subscribe()
-	defer cancel()
-
-	out := make(chan wsOut, 16)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		conn.SetReadLimit(1 << 14)
-		for {
-			var msg struct {
-				Type string `json:"t"`
-				Data string `json:"d"`
-			}
-			if err := conn.ReadJSON(&msg); err != nil {
-				return
-			}
-			if msg.Type == "cmd" {
-				if err := a.Servers.Command(id, msg.Data); err != nil {
-					select {
-					case out <- wsOut{Type: "error", Data: err.Error()}:
-					default:
-					}
-				}
-			}
-		}
-	}()
-
-	write := func(v wsOut) bool {
-		conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
-		return conn.WriteJSON(v) == nil
-	}
-	v, err := a.Servers.Get(id)
-	if err != nil {
-		return
-	}
-	if !write(wsOut{Type: "backlog", Lines: backlog}) || !write(wsOut{Type: "state", Data: string(v.State)}) {
-		return
-	}
-	ping := time.NewTicker(30 * time.Second)
-	defer ping.Stop()
-	for {
-		select {
-		case <-done:
-			return
-		case e, ok := <-ch:
-			if !ok {
-				return
-			}
-			if !write(wsOut{Type: e.Type, Data: e.Data}) {
-				return
-			}
-		case m := <-out:
-			if !write(m) {
-				return
-			}
-		case <-ping.C:
-			conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
-			if conn.WriteMessage(websocket.PingMessage, nil) != nil {
-				return
-			}
-		}
-	}
+	from, _ := strconv.Atoi(r.URL.Query().Get("from"))
+	writeJSON(w, http.StatusOK, j.View(from))
 }
 
 func (a *API) static() http.Handler {

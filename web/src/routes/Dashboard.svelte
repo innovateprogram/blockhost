@@ -41,12 +41,17 @@
   const running = $derived(app.servers.filter((x) => x.state === "running").length);
 
   async function act(sv: Server, action: "start" | "stop") {
+    if (busy[sv.id]) return;
     busy[sv.id] = true;
     actionError = "";
+    upsertServer({ ...sv, state: action === "start" ? "starting" : "stopping" });
     try {
       upsertServer(await api.action(sv.id, action));
     } catch (e) {
       actionError = `${sv.name}: ${(e as Error).message}`;
+      try {
+        upsertServer(await api.server(sv.id));
+      } catch {}
     } finally {
       busy[sv.id] = false;
     }

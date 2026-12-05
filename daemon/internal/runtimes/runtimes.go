@@ -28,7 +28,6 @@ type Artifact struct {
 	SHA1      string
 	SHA256    string
 	JavaMajor int
-	JVMFlags  []string
 }
 
 type Provider interface {
@@ -39,6 +38,10 @@ type Provider interface {
 var client = &http.Client{Timeout: 30 * time.Second}
 
 var downloadClient = &http.Client{}
+
+func GetJSON(ctx context.Context, url string, v any) error {
+	return getJSON(ctx, url, v)
+}
 
 func getJSON(ctx context.Context, url string, v any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
