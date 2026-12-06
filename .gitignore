@@ -20,6 +20,7 @@ daemon/web/dist/*
 /iso/config/common
 /iso/config/source
 /iso/config/includes.chroot/usr/bin/blockhostd
+/iso/config/includes.chroot/usr/bin/blockhost-ui
 /iso/.lock
 /iso/config/hooks/normal/
 /iso/config/hooks/live/00[0-9][0-9]-*

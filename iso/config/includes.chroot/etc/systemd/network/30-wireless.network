@@ -1,0 +1,15 @@
+[Match]
+Type=wlan
+
+[Network]
+DHCP=yes
+MulticastDNS=no
+LLMNR=no
+IgnoreCarrierLoss=3s
+
+[DHCPv4]
+UseDomains=yes
+RouteMetric=1024
+
+[IPv6AcceptRA]
+RouteMetric=1024

@@ -153,6 +153,7 @@ fn main() {
         keyboard_env();
     }
 
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().expect("tokio runtime");
     let ui = AppWindow::new().expect("window");
     let store = store::Store::open(kiosk);
@@ -170,7 +171,7 @@ fn main() {
         st: Mutex::new(app::St { range: 0, page: "dashboard".into(), tab: "console".into(), ..Default::default() }),
         store: Mutex::new(store),
         charts: Mutex::new(Default::default()),
-        gen: AtomicU64::new(0),
+        epoch: AtomicU64::new(0),
         page_tasks: Mutex::new(Vec::new()),
         conn_tasks: Mutex::new(Vec::new()),
         idle: AtomicBool::new(false),
@@ -250,70 +251,70 @@ fn windows_shell(ui: &AppWindow, c: &C) -> Option<(platform::Tray, slint::Timer)
 
 fn wire(ui: &AppWindow, c: &C) {
     macro_rules! cb {
-        ($($arg:ident),* => $body:expr) => {{
-            let c = c.clone();
-            move |$($arg),*| { let c = &c; $body }
+        ($c:ident; $($arg:ident),* => $body:expr) => {{
+            let $c = $c.clone();
+            move |$($arg),*| { let $c = &$c; $body }
         }};
     }
 
     ui.global::<Util>().on_find_prefix(|list, prefix, from| Ctl::find_prefix(list, &prefix, from));
 
     let sh = ui.global::<Shell>();
-    sh.on_navigate(cb!(p => c.navigate(&p)));
-    sh.on_open_server(cb!(id, tab => c.open_server(id.to_string(), tab.to_string())));
-    sh.on_toggle_theme(cb!(=> c.theme_toggle()));
-    sh.on_switch_server(cb!(=> c.switch_server()));
-    sh.on_activity(cb!(=> c.activity()));
-    sh.on_chart_hover(cb!(id, x => c.hover(&id, x)));
+    sh.on_navigate(cb!(c; p => c.navigate(&p)));
+    sh.on_open_server(cb!(c; id, tab => c.open_server(id.to_string(), tab.to_string())));
+    sh.on_toggle_theme(cb!(c; => c.theme_toggle()));
+    sh.on_switch_server(cb!(c; => c.switch_server()));
+    sh.on_activity(cb!(c; => c.activity()));
+    sh.on_chart_hover(cb!(c; id, x => c.hover(&id, x)));
 
     let a = ui.global::<Auth>();
-    a.on_submit(cb!(=> c.auth_submit()));
-    a.on_finish(cb!(=> {
+    a.on_submit(cb!(c; => c.auth_submit()));
+    a.on_finish(cb!(c; => {
         let w = c.weak.clone();
         if let Some(ui) = w.upgrade() { ui.global::<Auth>().set_warnings(app::strings(Vec::new())); }
         c.enter()
     }));
 
     let cn = ui.global::<Connect>();
-    cn.on_connect_address(cb!(=> {
+    cn.on_connect_address(cb!(c; => {
         let addr = c.weak.upgrade().map(|u| u.global::<Connect>().get_address().to_string()).unwrap_or_default();
         c.connect(addr)
     }));
-    cn.on_connect_host(cb!(id => c.connect(id.to_string())));
-    cn.on_forget_host(cb!(id => c.forget_host(id.to_string())));
-    cn.on_trust(cb!(=> c.trust()));
-    cn.on_cancel(cb!(=> {
+    cn.on_connect_host(cb!(c; id => c.connect(id.to_string())));
+    cn.on_forget_host(cb!(c; id => c.forget_host(id.to_string())));
+    cn.on_trust(cb!(c; => c.trust()));
+    cn.on_cancel(cb!(c; => {
         c.st.lock().unwrap().pending_pin = None;
         c.ui(|ui| ui.global::<Connect>().set_step("list".into()))
     }));
-    cn.on_rescan(cb!(=> c.rescan()));
+    cn.on_rescan(cb!(c; => c.rescan()));
 
     let w = ui.global::<Wifi>();
-    w.on_scan(cb!(=> c.wifi_scan()));
-    w.on_choose(cb!(item => c.wifi_choose(item)));
-    w.on_choose_hidden(cb!(=> c.wifi_hidden()));
-    w.on_connect(cb!(=> c.wifi_connect()));
-    w.on_forget(cb!(s => c.wifi_forget(s.to_string())));
-    w.on_skip(cb!(=> c.wifi_done()));
-    w.on_refresh(cb!(=> c.wifi_refresh(false)));
+    w.on_scan(cb!(c; => c.wifi_scan()));
+    w.on_choose(cb!(c; item => c.wifi_choose(item)));
+    w.on_choose_hidden(cb!(c; => c.wifi_hidden()));
+    w.on_connect(cb!(c; => c.wifi_connect()));
+    w.on_forget(cb!(c; s => c.wifi_forget(s.to_string())));
+    w.on_skip(cb!(c; => c.wifi_done()));
+    w.on_refresh(cb!(c; => c.wifi_refresh(false)));
 
     let d = ui.global::<Dash>();
-    d.on_act(cb!(id, action => c.dash_act(id.to_string(), action.to_string())));
-    d.on_set_range(cb!(i => c.set_range(i)));
+    d.on_act(cb!(c; id, action => c.dash_act(id.to_string(), action.to_string())));
+    d.on_set_range(cb!(c; i => c.set_range(i)));
 
     let n = ui.global::<NewSrv>();
-    n.on_set_kind(cb!(k => {
+    n.on_set_kind(cb!(c; k => {
         if let Some(ui) = c.weak.upgrade() { ui.global::<NewSrv>().set_kind(k.clone()); }
         c.load_versions(k.to_string())
     }));
-    n.on_set_unstable(cb!(v => c.filter_versions(Some(v))));
-    n.on_ram_changed(cb!(v => c.new_ram(v)));
-    n.on_submit(cb!(=> c.create_server()));
-    n.on_open_eula(cb!(=> c.open_url("https://aka.ms/MinecraftEULA")));
+    n.on_set_unstable(cb!(c; v => c.filter_versions(Some(v))));
+    n.on_ram_changed(cb!(c; v => c.new_ram(v)));
+    n.on_submit(cb!(c; => c.create_server()));
+    n.on_open_eula(cb!(c; => c.open_url("https://aka.ms/MinecraftEULA")));
 
     let s = ui.global::<Srv>();
-    s.on_act(cb!(a => c.srv_act(a.to_string())));
-    s.on_send_command(cb!(=> {
+    s.on_act(cb!(c; a => c.srv_act(a.to_string())));
+    s.on_send_command(cb!(c; => {
         let Some(ui) = c.weak.upgrade() else { return };
         let sv = ui.global::<Srv>();
         let cmd = sv.get_command().trim().to_string();
@@ -324,54 +325,54 @@ fn wire(ui: &AppWindow, c: &C) {
         sv.set_console_error(SharedString::new());
         c.send_command(cmd)
     }));
-    s.on_history(cb!(dir => {
+    s.on_history(cb!(c; dir => {
         let cur = c.weak.upgrade().map(|u| u.global::<Srv>().get_command().to_string()).unwrap_or_default();
         SharedString::from(view::history(dir, &cur))
     }));
-    s.on_delete_server(cb!(b => c.delete_server(b)));
+    s.on_delete_server(cb!(c; b => c.delete_server(b)));
 
     let f = ui.global::<Files>();
-    f.on_open(cb!(i => c.files_cb("open", i)));
-    f.on_go(cb!(i => c.files_cb("go", i)));
-    f.on_up(cb!(=> c.files_cb("up", 0)));
-    f.on_toggle(cb!(i => c.files_cb("toggle", i)));
-    f.on_upload(cb!(=> c.upload_pick()));
-    f.on_download(cb!(i => c.files_cb("download", i)));
-    f.on_extract(cb!(i => c.files_cb("extract", i)));
-    f.on_ask_rename(cb!(i => c.files_cb("rename", i)));
-    f.on_ask_delete(cb!(i => c.files_cb("delete", i)));
-    f.on_ask_delete_selected(cb!(=> c.ask_delete_selected()));
-    f.on_ask_mkdir(cb!(=> c.ask_mkdir()));
-    f.on_confirm(cb!(=> c.files_confirm()));
-    f.on_close_modal(cb!(=> c.close_modal()));
-    f.on_editor_edited(cb!(t => c.editor_edited(t.to_string())));
-    f.on_save_editor(cb!(=> c.save_editor()));
+    f.on_open(cb!(c; i => c.files_cb("open", i)));
+    f.on_go(cb!(c; i => c.files_cb("go", i)));
+    f.on_up(cb!(c; => c.files_cb("up", 0)));
+    f.on_toggle(cb!(c; i => c.files_cb("toggle", i)));
+    f.on_upload(cb!(c; => c.upload_pick()));
+    f.on_download(cb!(c; i => c.files_cb("download", i)));
+    f.on_extract(cb!(c; i => c.files_cb("extract", i)));
+    f.on_ask_rename(cb!(c; i => c.files_cb("rename", i)));
+    f.on_ask_delete(cb!(c; i => c.files_cb("delete", i)));
+    f.on_ask_delete_selected(cb!(c; => c.ask_delete_selected()));
+    f.on_ask_mkdir(cb!(c; => c.ask_mkdir()));
+    f.on_confirm(cb!(c; => c.files_confirm()));
+    f.on_close_modal(cb!(c; => c.close_modal()));
+    f.on_editor_edited(cb!(c; t => c.editor_edited(t.to_string())));
+    f.on_save_editor(cb!(c; => c.save_editor()));
 
     let b = ui.global::<Backups>();
-    b.on_backup_now(cb!(=> c.backup_now()));
-    b.on_set_enabled(cb!(v => c.sched_set("enabled", v as i32)));
-    b.on_set_interval(cb!(i => c.sched_set("interval", i)));
-    b.on_set_keep(cb!(i => c.sched_set("keep", i)));
-    b.on_save_schedule(cb!(=> c.save_schedule()));
-    b.on_ask_restore(cb!(n => c.backup_ask("restore", n.to_string())));
-    b.on_ask_delete(cb!(n => c.backup_ask("delete", n.to_string())));
-    b.on_download(cb!(n => c.backup_download(n.to_string())));
-    b.on_confirm(cb!(=> c.backup_confirm()));
+    b.on_backup_now(cb!(c; => c.backup_now()));
+    b.on_set_enabled(cb!(c; v => c.sched_set("enabled", v as i32)));
+    b.on_set_interval(cb!(c; i => c.sched_set("interval", i)));
+    b.on_set_keep(cb!(c; i => c.sched_set("keep", i)));
+    b.on_save_schedule(cb!(c; => c.save_schedule()));
+    b.on_ask_restore(cb!(c; n => c.backup_ask("restore", n.to_string())));
+    b.on_ask_delete(cb!(c; n => c.backup_ask("delete", n.to_string())));
+    b.on_download(cb!(c; n => c.backup_download(n.to_string())));
+    b.on_confirm(cb!(c; => c.backup_confirm()));
 
     let g = ui.global::<SrvSet>();
-    g.on_general_edited(cb!(=> c.general_edited()));
-    g.on_save_general(cb!(=> c.save_general()));
-    g.on_set_field(cb!(k, v => c.set_field(k.to_string(), v.to_string())));
-    g.on_save_props(cb!(=> c.save_props()));
-    g.on_reset_props(cb!(=> c.reset_props()));
-    g.on_add_player(cb!(l, n => c.change_player(l.to_string(), n.to_string(), true)));
-    g.on_remove_player(cb!(l, n => c.change_player(l.to_string(), n.to_string(), false)));
-    g.on_pregen(cb!(=> c.pregen(false)));
-    g.on_cancel_pregen(cb!(=> c.pregen(true)));
+    g.on_general_edited(cb!(c; => c.general_edited()));
+    g.on_save_general(cb!(c; => c.save_general()));
+    g.on_set_field(cb!(c; k, v => c.set_field(k.to_string(), v.to_string())));
+    g.on_save_props(cb!(c; => c.save_props()));
+    g.on_reset_props(cb!(c; => c.reset_props()));
+    g.on_add_player(cb!(c; l, n => c.change_player(l.to_string(), n.to_string(), true)));
+    g.on_remove_player(cb!(c; l, n => c.change_player(l.to_string(), n.to_string(), false)));
+    g.on_pregen(cb!(c; => c.pregen(false)));
+    g.on_cancel_pregen(cb!(c; => c.pregen(true)));
 
     let t = ui.global::<Term>();
-    t.on_resized(cb!(cols, rows => c.term_resized(cols, rows)));
-    t.on_key(cb!(e => {
+    t.on_resized(cb!(c; cols, rows => c.term_resized(cols, rows)));
+    t.on_key(cb!(c; e => {
         c.activity();
         let m = &e.modifiers;
         match key_bytes(c, &e.text, m.control, m.alt, m.shift) {
@@ -379,23 +380,23 @@ fn wire(ui: &AppWindow, c: &C) {
             None => false,
         }
     }));
-    t.on_reconnect(cb!(=> c.open_terminal()));
-    t.on_paste(cb!(=> c.term_paste()));
-    t.on_scroll(cb!(n => c.term_scroll(n)));
+    t.on_reconnect(cb!(c; => c.open_terminal()));
+    t.on_paste(cb!(c; => c.term_paste()));
+    t.on_scroll(cb!(c; n => c.term_scroll(n)));
 
     let y = ui.global::<Sys>();
-    y.on_save_hostname(cb!(=> c.sys_cb("hostname", String::new())));
-    y.on_save_timezone(cb!(=> c.sys_cb("timezone", String::new())));
-    y.on_set_display(cb!(m => c.sys_cb("display", m.to_string())));
-    y.on_set_browser(cb!(v => c.sys_cb("browser", if v { "on".into() } else { "off".into() })));
-    y.on_set_ssh(cb!(v => c.sys_cb("ssh", if v { "on".into() } else { "off".into() })));
-    y.on_set_samba(cb!(v => c.sys_cb("samba", if v { "on".into() } else { "off".into() })));
-    y.on_enable_samba(cb!(=> c.sys_cb("samba-enable", String::new())));
-    y.on_start_update(cb!(=> c.sys_cb("update", String::new())));
-    y.on_ask_power(cb!(a => c.sys_cb("ask-power", a.to_string())));
-    y.on_power(cb!(=> c.sys_cb("power", String::new())));
-    y.on_change_password(cb!(=> c.sys_cb("password", String::new())));
-    y.on_logout(cb!(=> c.logout()));
-    y.on_ask_revoke(cb!(id => c.sys_cb("ask-revoke", id.to_string())));
-    y.on_revoke(cb!(=> c.sys_cb("revoke", String::new())));
+    y.on_save_hostname(cb!(c; => c.sys_cb("hostname", String::new())));
+    y.on_save_timezone(cb!(c; => c.sys_cb("timezone", String::new())));
+    y.on_set_display(cb!(c; m => c.sys_cb("display", m.to_string())));
+    y.on_set_browser(cb!(c; v => c.sys_cb("browser", if v { "on".into() } else { "off".into() })));
+    y.on_set_ssh(cb!(c; v => c.sys_cb("ssh", if v { "on".into() } else { "off".into() })));
+    y.on_set_samba(cb!(c; v => c.sys_cb("samba", if v { "on".into() } else { "off".into() })));
+    y.on_enable_samba(cb!(c; => c.sys_cb("samba-enable", String::new())));
+    y.on_start_update(cb!(c; => c.sys_cb("update", String::new())));
+    y.on_ask_power(cb!(c; a => c.sys_cb("ask-power", a.to_string())));
+    y.on_power(cb!(c; => c.sys_cb("power", String::new())));
+    y.on_change_password(cb!(c; => c.sys_cb("password", String::new())));
+    y.on_logout(cb!(c; => c.logout()));
+    y.on_ask_revoke(cb!(c; id => c.sys_cb("ask-revoke", id.to_string())));
+    y.on_revoke(cb!(c; => c.sys_cb("revoke", String::new())));
 }

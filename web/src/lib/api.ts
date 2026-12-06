@@ -160,6 +160,25 @@ export interface SystemSettings {
   dataDir: string;
   display: "screen" | "headless";
   serverMode: "systemd" | "process";
+  browser: boolean;
+}
+
+export interface WifiNetwork {
+  ssid: string;
+  signal: number;
+  security: "open" | "wpa" | "sae" | "wep" | "enterprise";
+  saved: boolean;
+  connected: boolean;
+}
+
+export interface WifiStatus {
+  available: boolean;
+  interface: string;
+  state: "off" | "disconnected" | "connecting" | "connected";
+  ssid: string;
+  signal: number;
+  addresses: string[];
+  saved: string[];
 }
 
 export class ApiError extends Error {
@@ -266,6 +285,12 @@ export const api = {
   setSSH: (enabled: boolean) => request<SystemSettings>("PUT", "/api/system/ssh", { enabled }),
   setSamba: (enabled: boolean, password: string) => request<SystemSettings>("PUT", "/api/system/samba", { enabled, password }),
   setDisplay: (mode: "screen" | "headless") => request<SystemSettings>("PUT", "/api/system/display", { mode }),
+  setBrowser: (enabled: boolean) => request<SystemSettings>("PUT", "/api/system/browser", { enabled }),
+  wifi: () => request<WifiStatus>("GET", "/api/network/wifi"),
+  wifiScan: () => request<WifiNetwork[]>("POST", "/api/network/wifi/scan"),
+  wifiConnect: (ssid: string, password: string, hidden: boolean) =>
+    request<WifiStatus>("POST", "/api/network/wifi/connect", { ssid, password, hidden }),
+  wifiForget: (ssid: string) => request<WifiStatus>("POST", "/api/network/wifi/forget", { ssid }),
   systemUpdate: () => request<Job>("POST", "/api/system/update"),
   power: (action: "reboot" | "shutdown") => request<void>("POST", `/api/system/${action}`),
 };

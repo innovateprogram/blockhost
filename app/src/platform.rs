@@ -83,7 +83,7 @@ pub fn tray() -> Option<Tray> {
 #[cfg(windows)]
 fn image_rgba() -> Vec<u8> {
     let mut v = vec![0u8; 32 * 32 * 4];
-    let blocks = [(4, 4, 0x5fae3e), (17, 4, 0x5fae3e), (4, 17, 0x5fae3e), (17, 17, 0x3d7f22)];
+    let blocks = [(4, 4, 0x5fae3e), (17, 4, 0xe6e6e6), (4, 17, 0x8a8a8a), (17, 17, 0x5fae3e)];
     for (bx, by, c) in blocks {
         for y in by..by + 11 {
             for x in bx..bx + 11 {

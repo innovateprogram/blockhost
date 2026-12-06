@@ -1,0 +1,39 @@
+[Unit]
+Description=BlockHost screen
+After=blockhostd.service systemd-user-sessions.service getty@tty1.service plymouth-quit-wait.service
+Wants=blockhostd.service
+Conflicts=getty@tty1.service blockhost-wifi-setup.service
+ConditionKernelCommandLine=!boot=live
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/blockhost-ui --kiosk
+ExecStopPost=+/usr/bin/systemctl --no-block start getty@tty1.service
+Restart=always
+RestartSec=2
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+StateDirectory=blockhost-ui
+StateDirectoryMode=0700
+CapabilityBoundingSet=CAP_SYS_TTY_CONFIG CAP_SYS_ADMIN CAP_DAC_OVERRIDE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+Environment=HOME=/var/lib/blockhost-ui
+
+[Install]
+WantedBy=multi-user.target

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, type SystemSettings, type Token } from "../lib/api";
+  import { api, type SystemSettings, type Token, type WifiNetwork, type WifiStatus } from "../lib/api";
   import { logout } from "../lib/state.svelte";
   import Toggle from "../lib/components/Toggle.svelte";
   import Modal from "../lib/components/Modal.svelte";
@@ -24,6 +24,64 @@
   let updateJob = $state<string | null>(null);
   let revoke = $state<Token | null>(null);
 
+  let wifi = $state<WifiStatus | null>(null);
+  let networks = $state<WifiNetwork[]>([]);
+  let scanning = $state(false);
+  let wifiPrompt = $state<{ ssid: string; password: string; hidden: boolean } | null>(null);
+  let wifiBusy = $state(false);
+
+  async function loadWifi() {
+    try {
+      wifi = await api.wifi();
+    } catch {}
+  }
+
+  async function scanWifi() {
+    scanning = true;
+    try {
+      networks = await api.wifiScan();
+    } catch (e) {
+      say("wifi", false, (e as Error).message);
+    } finally {
+      scanning = false;
+    }
+  }
+
+  function chooseWifi(n: WifiNetwork) {
+    if (n.security === "open" || n.saved) connectWifi(n.ssid, "", false);
+    else wifiPrompt = { ssid: n.ssid, password: "", hidden: false };
+  }
+
+  async function connectWifi(ssid: string, password: string, hidden: boolean) {
+    wifiBusy = true;
+    msg = { ...msg, wifi: { ok: true, text: "" } };
+    try {
+      wifi = await api.wifiConnect(ssid, password, hidden);
+      wifiPrompt = null;
+      say("wifi", true, `Connected to ${ssid}.`);
+      scanWifi();
+    } catch (e) {
+      say("wifi", false, (e as Error).message);
+      loadWifi();
+    } finally {
+      wifiBusy = false;
+    }
+  }
+
+  async function forgetWifi(ssid: string) {
+    try {
+      wifi = await api.wifiForget(ssid);
+    } catch (e) {
+      say("wifi", false, (e as Error).message);
+    }
+  }
+
+  function bars(signal: number) {
+    return signal >= 75 ? 4 : signal >= 50 ? 3 : signal >= 25 ? 2 : 1;
+  }
+
+  const secLabel: Record<string, string> = { open: "Open", wpa: "WPA2", sae: "WPA3", wep: "WEP", enterprise: "Enterprise" };
+
   const readOnly = $derived(!!sys && (!sys.root || !sys.systemd));
 
   function say(key: string, ok: boolean, text: string) {
@@ -43,6 +101,7 @@
 
   onMount(() => {
     load();
+    loadWifi();
     api.timezones().then((t) => (timezones = t)).catch(() => {});
   });
 
@@ -161,10 +220,51 @@
     </section>
 
     <section class="panel section">
+      <div class="section-title">
+        <h2>Wi-Fi</h2>
+        {#if wifi?.available}
+          <button class="btn small" disabled={scanning || wifiBusy || readOnly} onclick={scanWifi}>{scanning ? "Scanning..." : "Scan"}</button>
+        {/if}
+      </div>
+      {#if wifi && !wifi.available}
+        <p class="muted small">No Wi-Fi adapter found. This server uses a network cable.</p>
+      {:else if wifi}
+        <div class="wifi-state">
+          <i class:on={wifi.state === "connected"} class:busy={wifi.state === "connecting"}></i>
+          <span>{wifi.state === "connected" ? `Connected to ${wifi.ssid}` : wifi.state === "connecting" ? "Connecting..." : "Not connected"}</span>
+          <span class="muted mono small">{wifi.addresses[0] ?? ""}</span>
+        </div>
+        {#if networks.length}
+          <ul class="wifi-list">
+            {#each networks as n (n.ssid)}
+              <li>
+                <button disabled={wifiBusy || readOnly} onclick={() => chooseWifi(n)}>
+                  <span class="sig" aria-label="Signal {n.signal}%">{#each [1, 2, 3, 4] as b}<i class:on={b <= bars(n.signal)} style="height:{b * 4}px"></i>{/each}</span>
+                  <span class="ssid">{n.ssid}</span>
+                  <span class="muted mono small">{n.connected ? "CONNECTED" : n.saved ? "SAVED" : secLabel[n.security]}</span>
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        {#if wifi.saved.length}
+          <span class="field-label">Saved networks</span>
+          <ul class="saved">
+            {#each wifi.saved as ssid}
+              <li><span>{ssid}</span><button class="btn small ghost danger" disabled={readOnly} onclick={() => forgetWifi(ssid)}>Forget</button></li>
+            {/each}
+          </ul>
+        {/if}
+        <div><button class="btn small ghost" disabled={readOnly || wifiBusy} onclick={() => (wifiPrompt = { ssid: "", password: "", hidden: true })}>Hidden network</button></div>
+      {/if}
+      {@render note("wifi")}
+    </section>
+
+    <section class="panel section">
       <h2>Display</h2>
       <p class="muted small">
-        What this machine shows on its own monitor. Until the BlockHost screen app arrives, both modes show the
-        address and setup code on the text console.
+        What this machine shows on its own monitor. With screen runs the BlockHost app full-screen. Headless shows a
+        text console with the address and setup code.
       </p>
       <div class="seg" role="radiogroup" aria-label="Display mode">
         {#each [["screen", "With screen"], ["headless", "Headless"]] as [value, label]}
@@ -187,6 +287,19 @@
 
     <section class="panel section">
       <h2>Services</h2>
+      <div class="svc">
+        <div>
+          <b>Browser access</b>
+          <p class="muted">Serves this web panel to any browser on your network. Off by default; the BlockHost app does not need it. Turning it off closes this page for other computers.</p>
+        </div>
+        <Toggle
+          checked={!!sys?.browser}
+          disabled={readOnly}
+          label="Browser access"
+          onchange={(v) => run("browser", () => api.setBrowser(v), v ? "Browser access turned on." : "Browser access turned off.")}
+        />
+      </div>
+      {@render note("browser")}
       <div class="svc">
         <div>
           <b>SSH</b>
@@ -297,6 +410,32 @@
   </Modal>
 {/if}
 
+{#if wifiPrompt}
+  <Modal title={wifiPrompt.hidden ? "Hidden network" : `Connect to ${wifiPrompt.ssid}`} onclose={() => !wifiBusy && (wifiPrompt = null)}>
+    {#if wifiPrompt.hidden}
+      <label class="field"><span>Network name</span><input type="text" bind:value={wifiPrompt.ssid} /></label>
+    {/if}
+    <label class="field"
+      ><span>Password</span><input
+        type="password"
+        bind:value={wifiPrompt.password}
+        disabled={wifiBusy}
+        onkeydown={(e) => e.key === "Enter" && wifiPrompt && connectWifi(wifiPrompt.ssid, wifiPrompt.password, wifiPrompt.hidden)}
+      /></label
+    >
+    {#if wifiPrompt.hidden}<p class="muted small">Leave the password empty for an open network.</p>{/if}
+    {#if msg.wifi && !msg.wifi.ok && msg.wifi.text}<div class="error-box">{msg.wifi.text}</div>{/if}
+    {#snippet actions()}
+      <button class="btn" disabled={wifiBusy} onclick={() => (wifiPrompt = null)}>Cancel</button>
+      <button
+        class="btn primary"
+        disabled={wifiBusy || !wifiPrompt?.ssid}
+        onclick={() => wifiPrompt && connectWifi(wifiPrompt.ssid, wifiPrompt.password, wifiPrompt.hidden)}>{wifiBusy ? "Connecting..." : "Connect"}</button
+      >
+    {/snippet}
+  </Modal>
+{/if}
+
 {#if power}
   <Modal title={power === "reboot" ? "Restart server" : "Shut down server"} onclose={() => (power = null)}>
     <p class="small">{power === "reboot" ? "Restart the machine now?" : "Turn the machine off now? You will need physical access to turn it back on."}</p>
@@ -318,6 +457,78 @@
 {/if}
 
 <style>
+  .wifi-state {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .wifi-state span:nth-child(2) {
+    flex: 1;
+  }
+  .wifi-state i {
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--muted);
+  }
+  .wifi-state i.on {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  .wifi-state i.busy {
+    border-color: var(--warn);
+  }
+  .wifi-list,
+  .saved {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border: 2px solid var(--border);
+  }
+  .wifi-list li + li,
+  .saved li + li {
+    border-top: 1px solid var(--border);
+  }
+  .wifi-list button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 10px 12px;
+    background: none;
+    border: 0;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .wifi-list button:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
+  .wifi-list .ssid {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sig {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 16px;
+  }
+  .sig i {
+    width: 4px;
+    background: var(--border-strong);
+  }
+  .sig i.on {
+    background: var(--accent);
+  }
+  .saved li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 4px 4px 12px;
+  }
   h1 {
     margin-bottom: 16px;
   }

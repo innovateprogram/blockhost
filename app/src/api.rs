@@ -224,7 +224,7 @@ impl Client {
         Ok(v)
     }
 
-    pub async fn download(&self, path: &str, dest: &std::path::Path, progress: impl Fn(u64)) -> Res<u64> {
+    pub async fn download(&self, path: &str, dest: &std::path::Path, mut progress: impl FnMut(u64)) -> Res<u64> {
         use tokio::io::AsyncWriteExt;
         let res = self.builder(Method::GET, path).send().await.map_err(|e| ApiError::net(describe(&e)))?;
         if !res.status().is_success() {

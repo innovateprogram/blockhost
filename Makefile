@@ -1,8 +1,12 @@
 BIN := bin/blockhostd
-VERSION := 0.3.0
+VERSION := 0.4.0
+UI := app/target/release/blockhost-ui
+UI_WIN := app/target/x86_64-pc-windows-gnu/release/blockhost-ui.exe
+CARGO ?= $(HOME)/.cargo/bin/cargo
+export CARGO_BUILD_JOBS ?= 2
 ISO := dist/blockhost-$(VERSION)-amd64.iso
 
-.PHONY: all web daemon dev-daemon dev-web run clean iso iso-clean
+.PHONY: all web daemon app app-windows dev-daemon dev-web run clean iso iso-clean
 
 all: web daemon
 
@@ -12,6 +16,14 @@ web:
 
 daemon:
 	cd daemon && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o ../$(BIN) .
+
+app:
+	cd app && $(CARGO) build --release
+
+app-windows:
+	cd app && $(CARGO) build --release --target x86_64-pc-windows-gnu
+	mkdir -p dist
+	cp $(UI_WIN) dist/BlockHost.exe
 
 run: all
 	./$(BIN)
@@ -25,7 +37,9 @@ dev-web:
 iso:
 	@test "$$(id -u)" = 0 || { echo "make iso must run as root: sudo make iso"; exit 1; }
 	@test -x $(BIN) || { echo "$(BIN) is missing: run make first"; exit 1; }
+	@test -x $(UI) || { echo "$(UI) is missing: run make app first"; exit 1; }
 	install -D -m 0755 $(BIN) iso/config/includes.chroot/usr/bin/blockhostd
+	install -D -m 0755 $(UI) iso/config/includes.chroot/usr/bin/blockhost-ui
 	cd iso && lb clean && lb config && lb build
 	mkdir -p dist
 	mv -f iso/blockhost-amd64.hybrid.iso $(ISO)

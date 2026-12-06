@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
+  <rect width="800" height="600" fill="#121212"/>
+  <g transform="translate(400 150)">
+    <g transform="translate(-179 -28)">
+      <rect x="0" y="0" width="26" height="26" fill="#5fae3e"/>
+      <rect x="30" y="0" width="26" height="26" fill="#e6e6e6"/>
+      <rect x="0" y="30" width="26" height="26" fill="#8a8a8a"/>
+      <rect x="30" y="30" width="26" height="26" fill="#5fae3e"/>
+    </g>
+    <text x="-99" y="18" font-family="JetBrains Mono" font-weight="700" font-size="46" letter-spacing="3.7" fill="#e6e6e6">BLOCKHOST</text>
+    <text x="0" y="72" text-anchor="middle" font-family="JetBrains Mono" font-weight="700" font-size="13" letter-spacing="1.04" fill="#8a8a8a">MINECRAFT SERVER OS</text>
+  </g>
+  <rect x="200" y="252" width="400" height="2" fill="#2e2e2e"/>
+  <rect x="0" y="592" width="800" height="8" fill="#5fae3e"/>
+</svg>

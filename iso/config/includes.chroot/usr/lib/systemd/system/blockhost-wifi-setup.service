@@ -1,0 +1,23 @@
+[Unit]
+Description=BlockHost Wi-Fi setup on the console
+After=blockhostd.service getty@tty1.service
+Wants=blockhostd.service
+Conflicts=getty@tty1.service
+ConditionKernelCommandLine=!boot=live
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/blockhostd wifi-setup -api http://127.0.0.1
+ExecStopPost=+/usr/bin/systemctl --no-block start getty@tty1.service
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=journal
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX

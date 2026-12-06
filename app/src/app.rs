@@ -81,7 +81,7 @@ pub struct Ctl {
     pub st: Mutex<St>,
     pub store: Mutex<Store>,
     pub charts: Mutex<HashMap<String, Chart>>,
-    pub gen: AtomicU64,
+    pub epoch: AtomicU64,
     pub page_tasks: Mutex<Vec<AbortHandle>>,
     pub conn_tasks: Mutex<Vec<AbortHandle>>,
     pub idle: AtomicBool,
@@ -152,7 +152,7 @@ impl Ctl {
         for h in self.conn_tasks.lock().unwrap().drain(..) {
             h.abort();
         }
-        self.gen.fetch_add(1, Ordering::SeqCst);
+        self.epoch.fetch_add(1, Ordering::SeqCst);
     }
 
     pub fn client(&self) -> Option<Client> {
@@ -216,7 +216,7 @@ impl Ctl {
 
     pub fn boot(self: &C) {
         let c = self.clone();
-        let g = self.gen.load(Ordering::SeqCst);
+        let g = self.epoch.load(Ordering::SeqCst);
         self.ui(|ui| {
             let sh = ui.global::<Shell>();
             sh.set_screen("boot".into());
@@ -244,7 +244,7 @@ impl Ctl {
                             c.ui(|ui| ui.global::<Shell>().set_boot_text("Waiting for the BlockHost daemon...".into()));
                         }
                         tokio::time::sleep(Duration::from_secs(2)).await;
-                        if c.gen.load(Ordering::SeqCst) != g {
+                        if c.epoch.load(Ordering::SeqCst) != g {
                             return;
                         }
                     }
@@ -435,7 +435,7 @@ impl Ctl {
 
     pub fn enter(self: &C) {
         let c = self.clone();
-        let g = self.gen.load(Ordering::SeqCst);
+        let g = self.epoch.load(Ordering::SeqCst);
         self.st.lock().unwrap().last_activity = Some(Instant::now());
         self.idle.store(false, Ordering::SeqCst);
         self.conn_spawn(async move {
@@ -454,7 +454,7 @@ impl Ctl {
             });
             c.navigate("dashboard");
             loop {
-                if c.gen.load(Ordering::SeqCst) != g {
+                if c.epoch.load(Ordering::SeqCst) != g {
                     return;
                 }
                 if !c.idle.load(Ordering::SeqCst) {

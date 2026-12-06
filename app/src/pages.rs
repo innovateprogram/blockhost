@@ -744,7 +744,8 @@ impl crate::app::Ctl {
         let base = self.sv_path();
         let c = self.clone();
         self.page_spawn(async move {
-            let (b, s) = tokio::join!(client.get::<Vec<Backup>>(&format!("{base}/backups")), client.get::<Schedule>(&format!("{base}/backups/schedule")));
+            let (bu, su) = (format!("{base}/backups"), format!("{base}/backups/schedule"));
+            let (b, s) = tokio::join!(client.get::<Vec<Backup>>(&bu), client.get::<Schedule>(&su));
             match (b, s) {
                 (Ok(b), Ok(s)) => {
                     {
@@ -1126,10 +1127,8 @@ impl crate::app::Ctl {
         let base = self.sv_path();
         let c = self.clone();
         self.page_spawn(async move {
-            let (w, o) = tokio::join!(
-                client.get::<Vec<Player>>(&format!("{base}/players/whitelist")),
-                client.get::<Vec<Player>>(&format!("{base}/players/ops"))
-            );
+            let (wu, ou) = (format!("{base}/players/whitelist"), format!("{base}/players/ops"));
+            let (w, o) = tokio::join!(client.get::<Vec<Player>>(&wu), client.get::<Vec<Player>>(&ou));
             match (w, o) {
                 (Ok(w), Ok(o)) => c.ui(move |ui| {
                     let g = ui.global::<SrvSet>();

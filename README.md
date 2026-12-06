@@ -45,6 +45,21 @@ Flags:
 
 Press Ctrl+C to stop the daemon. It sends `stop` to every running Minecraft server and waits up to 60 seconds for them to save.
 
+## The BlockHost app
+
+`app/` is the Slint app in Rust. The same code runs full-screen on the server's own monitor ("With screen" mode, `blockhost-ui --kiosk` on tty1 with the `linuxkms` backend) and as the Windows desktop app, which finds servers with mDNS, pins their certificate on first connect and pairs with the admin password.
+
+Needs Rust (rustup) and, for the Windows build, `rustup target add x86_64-pc-windows-gnu` and `sudo apt install -y gcc-mingw-w64-x86-64`. Builds use two jobs (`CARGO_BUILD_JOBS=2`) to stay within WSL's memory.
+
+```bash
+make app            # app/target/release/blockhost-ui (Linux, used by the ISO)
+make app-windows    # dist/BlockHost.exe
+```
+
+For development in WSL (WSLg shows the window): `app/target/debug/blockhost-ui --local http://127.0.0.1:8080` talks to a daemon running in WSL; `--kiosk --window` shows the server screen in a window.
+
+Browser access to the web panel is off by default on BlockHost OS. Turn it on in Settings > Services. The app always works over HTTPS.
+
 ## Building the ISO
 
 Needs `live-build` and root, inside WSL (Debian):
@@ -52,16 +67,17 @@ Needs `live-build` and root, inside WSL (Debian):
 ```bash
 sudo apt install -y live-build
 make                 # web UI + bin/blockhostd
+make app             # bin for the server screen
 sudo make iso        # about 20-40 minutes the first time, packages are cached afterwards
 ```
 
-The ISO ends up in `dist/blockhost-0.3.0-amd64.iso` (on Windows: `\\wsl.localhost\Debian\home\<user>\blockhost\dist\`). The full build log is `iso/build.log`. `sudo make iso-clean` also removes the package cache.
+The ISO ends up in `dist/blockhost-0.4.0-amd64.iso` (on Windows: `\\wsl.localhost\Debian\home\<user>\blockhost\dist\`). The full build log is `iso/build.log`. `sudo make iso-clean` also removes the package cache.
 
 ## Testing the ISO in VirtualBox (PowerShell)
 
 ```powershell
-$iso = "$env:USERPROFILE\Downloads\blockhost-0.3.0-amd64.iso"
-Copy-Item "\\wsl.localhost\Debian\home\<wsl-user>\blockhost\dist\blockhost-0.3.0-amd64.iso" $iso
+$iso = "$env:USERPROFILE\Downloads\blockhost-0.4.0-amd64.iso"
+Copy-Item "\\wsl.localhost\Debian\home\<wsl-user>\blockhost\dist\blockhost-0.4.0-amd64.iso" $iso
 $vbox = "$env:ProgramFiles\Oracle\VirtualBox\VBoxManage.exe"
 & $vbox createvm --name BlockHost --ostype Debian_64 --register
 & $vbox modifyvm BlockHost --memory 4096 --cpus 2 --graphicscontroller vmsvga --vram 32 --nic1 nat --boot1 disk --boot2 dvd
@@ -121,7 +137,9 @@ daemon/                 Go backend (blockhostd)
   internal/stats        host stats sampler (gopsutil)
   internal/store        SQLite (servers, stats history)
   web/dist              build output of web/, embedded with go:embed
+  internal/wifisetup    `blockhostd wifi-setup`: Wi-Fi setup on the text console when there is no network
 web/                    Svelte 5 + Vite + TypeScript UI
+app/                    Slint app (Rust): server screen and Windows desktop app
 iso/                    live-build config, Calamares settings and branding, systemd units
 ```
 
@@ -162,3 +180,6 @@ Everything except `/api/discover`, `/api/auth/state`, `/api/auth/login`, `/api/a
 | GET | `/api/stats`, `/api/stats/history?minutes=60`, `/api/servers/{id}/history` | stats |
 | GET | `/api/versions/{vanilla,paper,fabric}` | available versions |
 | GET | `/api/discover` | service, version, hostname, certificate fingerprint |
+| PUT | `/api/system/browser` | `{enabled}` browser access to the web panel (root only, off by default) |
+| GET | `/api/network`, `/api/network/wifi` | network and Wi-Fi status (also from the server itself before setup) |
+| POST | `/api/network/wifi/{scan,connect,forget}` | scan / `{ssid, password, hidden}` / `{ssid}` |

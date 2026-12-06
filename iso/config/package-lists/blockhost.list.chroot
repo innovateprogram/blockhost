@@ -1,6 +1,13 @@
 linux-image-amd64
 firmware-linux-free
 firmware-realtek
+firmware-iwlwifi
+firmware-atheros
+firmware-brcm80211
+firmware-mediatek
+firmware-libertas
+wpasupplicant
+wireless-regdb
 intel-microcode
 amd64-microcode
 systemd-sysv
@@ -27,6 +34,10 @@ curl
 fdisk
 console-setup
 kbd
+libinput10
+libxkbcommon0
+libudev1
+xkb-data
 keyboard-configuration
 initramfs-tools
 e2fsprogs

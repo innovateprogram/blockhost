@@ -19,6 +19,10 @@ printf '127.0.0.1\tlocalhost\n127.0.1.1\tblockhost\n::1\tlocalhost ip6-localhost
 echo LANG=C.UTF-8 > /etc/default/locale
 
 systemctl enable blockhostd.service blockhost-installer.service
+if [ "$(cat /etc/blockhost/display)" = screen ]; then
+	systemctl enable blockhost-ui.service
+fi
+install -d -m 0700 /var/lib/blockhost-ui
 systemctl enable systemd-networkd.service systemd-resolved.service systemd-timesyncd.service avahi-daemon.service
 
 for unit in nftables.service ssh.service ssh.socket smbd.service nmbd.service samba-ad-dc.service; do

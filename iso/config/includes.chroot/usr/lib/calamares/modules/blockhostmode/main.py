@@ -32,6 +32,8 @@ def run():
     with open(os.path.join(root, "etc/blockhost/display"), "w") as f:
         f.write(mode + "\n")
     libcalamares.utils.debug("BlockHost display mode: " + mode)
+    action = "enable" if mode == "screen" else "disable"
+    libcalamares.utils.target_env_call(["systemctl", action, "blockhost-ui.service"])
 
     for rel in (
         "etc/calamares",
