@@ -1,0 +1,458 @@
+import { Theme, H1, H2, H3, Key, Small } from "theme.slint";
+import { Button, Panel, Meter, StatusBlock, ErrorBox, RangeSeg } from "widgets.slint";
+import { Chart } from "views.slint";
+export { ChartPanel }
+import { Dash, Shell, ServerItem, ChartView, HoverInfo } from "state.slint";
+
+component Tile inherits Panel {
+    in property <string> title;
+    horizontal-stretch: 1;
+    preferred-width: 1px;
+    min-width: 0px;
+    min-height: lay.preferred-height + 4px;
+    lay := VerticalLayout {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        padding: 14px;
+        spacing: 8px;
+        H2 {
+            text: root.title;
+        }
+        @children
+    }
+}
+
+component Big inherits Text {
+    font-family: Theme.mono;
+    font-weight: 700;
+    font-size: 32px;
+    min-height: 40px;
+    color: Theme.text;
+    vertical-alignment: center;
+}
+
+component Sub inherits Text {
+    font-size: 12px;
+    min-height: 18px;
+    color: Theme.muted;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+component ServerRow inherits Panel {
+    in property <ServerItem> sv;
+    in property <bool> narrow;
+    border-color: rta.has-hover ? Theme.border-strong : Theme.border;
+    height: 64px;
+    rta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            Shell.open-server(root.sv.id, "console");
+        }
+    }
+    HorizontalLayout {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        height: parent.height - 4px;
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 16px;
+        HorizontalLayout {
+            horizontal-stretch: 2;
+            preferred-width: 2px;
+            min-width: 200px;
+            spacing: 16px;
+            StatusBlock {
+                kind: root.sv.kind;
+                size: 16px;
+            }
+            VerticalLayout {
+                alignment: center;
+                Text {
+                    text: root.sv.name;
+                    font-size: 15px;
+                    font-weight: 700;
+                    color: Theme.text;
+                    overflow: elide;
+                }
+                Text {
+                    text: root.sv.type-label + " " + root.sv.version + " · :" + root.sv.port;
+                    font-family: Theme.mono;
+                    font-size: 12px;
+                    color: Theme.muted;
+                    overflow: elide;
+                }
+            }
+        }
+        if !root.narrow: VerticalLayout {
+            horizontal-stretch: 1;
+            preferred-width: 1px;
+            min-width: 80px;
+            alignment: center;
+            Key {
+                text: "STATE";
+                font-size: 10px;
+            }
+            StatusBlock {
+                kind: root.sv.kind;
+                size: 0px;
+                show-label: true;
+                label: root.sv.state-label;
+            }
+        }
+        if !root.narrow: VerticalLayout {
+            horizontal-stretch: 1;
+            preferred-width: 1px;
+            min-width: 80px;
+            alignment: center;
+            Key {
+                text: "PLAYERS";
+                font-size: 10px;
+            }
+            Text {
+                text: root.sv.players-text;
+                font-family: Theme.mono;
+                font-size: 13px;
+                color: Theme.text;
+            }
+        }
+        if !root.narrow: VerticalLayout {
+            horizontal-stretch: 1;
+            preferred-width: 1px;
+            min-width: 80px;
+            alignment: center;
+            Key {
+                text: "CPU";
+                font-size: 10px;
+            }
+            Text {
+                text: root.sv.cpu-text;
+                font-family: Theme.mono;
+                font-size: 13px;
+                color: Theme.text;
+            }
+        }
+        if !root.narrow: VerticalLayout {
+            horizontal-stretch: 1;
+            preferred-width: 1px;
+            min-width: 80px;
+            alignment: center;
+            Key {
+                text: "RAM";
+                font-size: 10px;
+            }
+            Text {
+                text: root.sv.row-ram;
+                font-family: Theme.mono;
+                font-size: 13px;
+                color: Theme.text;
+                overflow: elide;
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            if root.sv.can-start: VerticalLayout {
+                alignment: center;
+                Button {
+                    text: "Start";
+                    small: true;
+                    enabled: !root.sv.busy;
+                    clicked => {
+                        Dash.act(root.sv.id, "start");
+                    }
+                }
+            }
+            if root.sv.can-stop: VerticalLayout {
+                alignment: center;
+                Button {
+                    text: "Stop";
+                    small: true;
+                    enabled: !root.sv.busy;
+                    clicked => {
+                        Dash.act(root.sv.id, "stop");
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    text: "Open";
+                    small: true;
+                    ghost: true;
+                    clicked => {
+                        Shell.open-server(root.sv.id, "console");
+                    }
+                }
+            }
+        }
+    }
+}
+
+component DiskTile inherits Tile {
+    title: "DISK";
+    Big {
+        text: Dash.host.ready ? Dash.host.disk-text : "-";
+    }
+    Meter {
+        value: Dash.host.disk;
+    }
+    Sub {
+        text: Dash.host.disk-sub;
+        font-family: Theme.mono;
+    }
+}
+
+component NetLine inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    Text {
+        text: root.label;
+        font-family: Theme.mono;
+        font-weight: 700;
+        font-size: 18px;
+        color: Theme.muted;
+    }
+    Text {
+        text: root.value;
+        font-family: Theme.mono;
+        font-weight: 700;
+        font-size: 18px;
+        color: Theme.text;
+        min-height: 28px;
+        horizontal-stretch: 1;
+        overflow: elide;
+    }
+}
+
+component NetTile inherits Tile {
+    title: "NETWORK";
+    VerticalLayout {
+        min-height: 60px;
+        alignment: center;
+        NetLine {
+            label: "IN  ";
+            value: Dash.host.ready ? Dash.host.net-in : "-";
+        }
+        NetLine {
+            label: "OUT ";
+            value: Dash.host.ready ? Dash.host.net-out : "-";
+        }
+    }
+    Sub {
+        text: Dash.host.uptime;
+    }
+}
+
+component ChartPanel inherits Panel {
+    in property <string> title;
+    in property <string> chart-id;
+    in property <ChartView> data;
+    in property <length> plot-height: 140px;
+    callback hover-at(string, float) -> HoverInfo;
+    horizontal-stretch: 1;
+    preferred-width: 1px;
+    min-width: 0px;
+    height: cl.preferred-height + 4px;
+    cl := VerticalLayout {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        padding: 14px;
+        spacing: 12px;
+        H2 {
+            text: root.title;
+        }
+        Chart {
+            data: root.data;
+            chart-id: root.chart-id;
+            plot-height: root.plot-height;
+            hover-at(id, x) => {
+                return root.hover-at(id, x);
+            }
+        }
+    }
+}
+
+export component DashboardPage inherits VerticalLayout {
+    in property <bool> narrow;
+    spacing: 40px;
+    alignment: start;
+    VerticalLayout {
+        spacing: 16px;
+        HorizontalLayout {
+            spacing: 16px;
+            Tile {
+                title: "CPU";
+                Big {
+                    text: Dash.host.ready ? Dash.host.cpu-text : "-";
+                }
+                Meter {
+                    value: Dash.host.cpu;
+                }
+                Sub {
+                    text: Dash.host.cpu-sub;
+                }
+            }
+            Tile {
+                title: "MEMORY";
+                Big {
+                    text: Dash.host.ready ? Dash.host.mem-text : "-";
+                }
+                Meter {
+                    value: Dash.host.mem;
+                }
+                Sub {
+                    text: Dash.host.mem-sub;
+                    font-family: Theme.mono;
+                }
+            }
+            if !root.narrow: DiskTile { }
+            if !root.narrow: NetTile { }
+        }
+        if root.narrow: HorizontalLayout {
+            spacing: 16px;
+            DiskTile { }
+            NetTile { }
+        }
+    }
+    VerticalLayout {
+        spacing: 16px;
+        HorizontalLayout {
+            spacing: 16px;
+            H1 {
+                text: "Servers";
+                horizontal-stretch: 0;
+            }
+            Text {
+                text: Dash.running-text;
+                font-family: Theme.mono;
+                font-size: 12px;
+                color: Theme.muted;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Button {
+                text: "+ New server";
+                primary: true;
+                clicked => {
+                    Shell.navigate("new");
+                }
+            }
+        }
+        if Dash.action-error != "": ErrorBox {
+            text: Dash.action-error;
+        }
+        if Dash.loaded && Dash.servers.length == 0: Panel {
+            height: el.preferred-height + 4px;
+            el := VerticalLayout {
+                x: 2px;
+                y: 2px;
+                width: parent.width - 4px;
+                padding-top: 46px;
+                padding-bottom: 46px;
+                padding-left: 22px;
+                padding-right: 22px;
+                spacing: 12px;
+                alignment: center;
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 4px;
+                    for i in 3: Rectangle {
+                        width: 16px;
+                        height: 16px;
+                        border-width: 2px;
+                        border-color: i == 2 ? Theme.accent : Theme.border-strong;
+                        background: i == 2 ? Theme.accent : transparent;
+                    }
+                }
+                H3 {
+                    text: "No servers yet";
+                    font-size: 18px;
+                    horizontal-alignment: center;
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    Small {
+                        text: "Create your first Minecraft server. BlockHost downloads the server jar and the right Java version for you.";
+                        font-size: 14px;
+                        horizontal-alignment: center;
+                        width: min(420px, el.width - 48px);
+                    }
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    padding-top: 12px;
+                    Button {
+                        text: "Create a server";
+                        primary: true;
+                        clicked => {
+                            Shell.navigate("new");
+                        }
+                    }
+                }
+            }
+        }
+        VerticalLayout {
+            spacing: 8px;
+            for sv in Dash.servers: ServerRow {
+                sv: sv;
+                narrow: root.narrow;
+            }
+        }
+    }
+    VerticalLayout {
+        spacing: 16px;
+        HorizontalLayout {
+            spacing: 16px;
+            H1 {
+                text: "System history";
+                horizontal-stretch: 1;
+            }
+            RangeSeg {
+                labels: ["1H", "6H", "24H", "7D"];
+                current: Dash.range;
+                select(i) => {
+                    Dash.set-range(i);
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 16px;
+            ChartPanel {
+                title: "CPU";
+                chart-id: "host-cpu";
+                data: Dash.cpu-chart;
+                hover-at(id, x) => {
+                    return Shell.chart-hover(id, x);
+                }
+            }
+            if !root.narrow: ChartPanel {
+                title: "MEMORY";
+                chart-id: "host-mem";
+                data: Dash.mem-chart;
+                hover-at(id, x) => {
+                    return Shell.chart-hover(id, x);
+                }
+            }
+        }
+        if root.narrow: ChartPanel {
+            title: "MEMORY";
+            chart-id: "host-mem";
+            data: Dash.mem-chart;
+            hover-at(id, x) => {
+                return Shell.chart-hover(id, x);
+            }
+        }
+        ChartPanel {
+            title: "NETWORK";
+            chart-id: "host-net";
+            data: Dash.net-chart;
+            hover-at(id, x) => {
+                return Shell.chart-hover(id, x);
+            }
+        }
+    }
+}

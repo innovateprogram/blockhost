@@ -1,0 +1,426 @@
+import { Theme, H1, H2, Key, Small } from "theme.slint";
+import { Button, TextField, Panel, Meter, StatusBlock, ErrorBox, WarnBox, Tabs, LinkText } from "widgets.slint";
+import { LinesView } from "views.slint";
+import { ChartPanel } from "dashboard.slint";
+import { Srv, Shell, ServerItem } from "state.slint";
+import { FilesTab } from "files.slint";
+import { BackupsTab } from "backups.slint";
+import { ServerSettingsTab } from "srvsettings.slint";
+
+component Box inherits Panel {
+    in property <string> title;
+    in property <string> right;
+    height: bl.preferred-height + 4px;
+    bl := VerticalLayout {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        padding: 14px;
+        spacing: 12px;
+        HorizontalLayout {
+            H2 {
+                text: root.title;
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: root.right;
+                font-family: Theme.mono;
+                font-size: 13px;
+                font-weight: 700;
+                color: Theme.text;
+            }
+        }
+        @children
+    }
+}
+
+component Stat inherits HorizontalLayout {
+    in property <string> k;
+    in property <string> v;
+    Key {
+        text: root.k;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+    }
+    Text {
+        text: root.v;
+        font-family: Theme.mono;
+        font-size: 13px;
+        color: Theme.text;
+        horizontal-alignment: right;
+    }
+}
+
+component ConsoleBox inherits Rectangle {
+    background: Theme.terminal-bg;
+    border-width: 2px;
+    border-color: Theme.border;
+    property <bool> can-send: Srv.console-connected && (Srv.server.state == "running" || Srv.server.state == "starting");
+    VerticalLayout {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        height: parent.height - 4px;
+        lv := LinesView {
+            vertical-stretch: 1;
+            lines: Srv.console-lines;
+            follow <=> Srv.follow;
+            changed cols => {
+                Srv.console-cols = self.cols;
+            }
+            init => {
+                Srv.console-cols = self.cols;
+            }
+        }
+        Rectangle {
+            height: 2px;
+            background: Theme.border;
+        }
+        Rectangle {
+            background: Theme.surface;
+            height: 48px;
+            HorizontalLayout {
+                padding: 8px;
+                spacing: 8px;
+                Text {
+                    text: ">";
+                    font-family: Theme.mono;
+                    font-weight: 700;
+                    font-size: 14px;
+                    color: Theme.accent;
+                    vertical-alignment: center;
+                    width: 16px;
+                    horizontal-alignment: center;
+                }
+                cmd := TextField {
+                    bare: true;
+                    compact: true;
+                    mono: true;
+                    font-size: 13px;
+                    text <=> Srv.command;
+                    enabled: root.can-send;
+                    placeholder: !Srv.console-connected ? "Connecting..." : root.can-send ? "Type a command, e.g. say hello" : "Start the server to send commands";
+                    accepted => {
+                        Srv.send-command();
+                    }
+                    key(e) => {
+                        if (e.text == Key.UpArrow) {
+                            Srv.command = Srv.history(-1);
+                            return accept;
+                        }
+                        if (e.text == Key.DownArrow) {
+                            Srv.command = Srv.history(1);
+                            return accept;
+                        }
+                        return reject;
+                    }
+                }
+                Button {
+                    text: "Send";
+                    small: true;
+                    enabled: root.can-send && Srv.command != "";
+                    clicked => {
+                        Srv.send-command();
+                    }
+                }
+            }
+        }
+        if Srv.console-error != "": Rectangle {
+            background: Theme.surface;
+            height: 26px;
+            Text {
+                x: 12px;
+                text: Srv.console-error;
+                color: Theme.danger;
+                font-size: 12px;
+            }
+        }
+    }
+}
+
+component Aside inherits VerticalLayout {
+    spacing: 16px;
+    alignment: start;
+    Box {
+        title: "STATUS";
+        VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                Key {
+                    text: "STATE";
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                StatusBlock {
+                    kind: Srv.server.kind;
+                    size: 0px;
+                    show-label: true;
+                    label: Srv.server.state-label;
+                }
+            }
+            Stat {
+                k: "UPTIME";
+                v: Srv.server.uptime-text;
+            }
+            Stat {
+                k: "TPS";
+                v: Srv.server.tps-text;
+            }
+            Stat {
+                k: "CPU";
+                v: Srv.server.cpu-text;
+            }
+        }
+        VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                Key {
+                    text: "MEMORY";
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: Srv.server.mem-text;
+                    font-family: Theme.mono;
+                    font-size: 13px;
+                    color: Theme.text;
+                }
+            }
+            Meter {
+                value: Srv.server.active ? Srv.server.mem-pct : 0;
+            }
+        }
+    }
+    Box {
+        title: "PLAYERS";
+        right: Srv.server.running ? Srv.server.players-text : "";
+        if !Srv.server.running: Small {
+            text: "Server is not running.";
+        }
+        if Srv.server.running && Srv.server.players.length == 0: Small {
+            text: "Nobody online.";
+        }
+        if Srv.server.running: VerticalLayout {
+            spacing: 6px;
+            for p in Srv.server.players: HorizontalLayout {
+                spacing: 10px;
+                Rectangle {
+                    width: 8px;
+                    height: 8px;
+                    y: (parent.height - 8px) / 2;
+                    background: Theme.accent;
+                }
+                Text {
+                    text: p;
+                    font-family: Theme.mono;
+                    font-size: 13px;
+                    color: Theme.text;
+                }
+            }
+        }
+    }
+    ChartPanel {
+        title: "CPU · LAST HOUR";
+        chart-id: "sv-cpu";
+        data: Srv.cpu-chart;
+        plot-height: 100px;
+        hover-at(id, x) => {
+            return Shell.chart-hover(id, x);
+        }
+    }
+    ChartPanel {
+        title: "MEMORY · LAST HOUR";
+        chart-id: "sv-mem";
+        data: Srv.mem-chart;
+        plot-height: 100px;
+        hover-at(id, x) => {
+            return Shell.chart-hover(id, x);
+        }
+    }
+    ChartPanel {
+        title: "PLAYERS · LAST HOUR";
+        chart-id: "sv-players";
+        data: Srv.players-chart;
+        plot-height: 100px;
+        hover-at(id, x) => {
+            return Shell.chart-hover(id, x);
+        }
+    }
+}
+
+export component ServerPage inherits VerticalLayout {
+    in property <bool> narrow;
+    in property <length> view-height;
+    spacing: 0px;
+    alignment: start;
+    if !Srv.found: Panel {
+        height: 160px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 16px;
+            H1 {
+                text: "Server not found";
+                horizontal-alignment: center;
+            }
+            HorizontalLayout {
+                alignment: center;
+                Button {
+                    text: "Back to servers";
+                    clicked => {
+                        Shell.navigate("dashboard");
+                    }
+                }
+            }
+        }
+    }
+    if Srv.found: VerticalLayout {
+        spacing: 0px;
+        HorizontalLayout {
+            spacing: 24px;
+            padding-bottom: 24px;
+            VerticalLayout {
+                spacing: 8px;
+                horizontal-stretch: 1;
+                alignment: end;
+                HorizontalLayout {
+                    LinkText {
+                        text: "← Servers";
+                        mono: true;
+                        font-size: 12px;
+                        text-color: Theme.muted;
+                        clicked => {
+                            Shell.navigate("dashboard");
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 16px;
+                    StatusBlock {
+                        kind: Srv.server.kind;
+                        size: 20px;
+                    }
+                    H1 {
+                        text: Srv.server.name;
+                        horizontal-stretch: 1;
+                    }
+                }
+                Text {
+                    text: Srv.server.meta;
+                    font-family: Theme.mono;
+                    font-size: 12px;
+                    color: Theme.muted;
+                    wrap: word-wrap;
+                }
+            }
+            VerticalLayout {
+                alignment: end;
+                HorizontalLayout {
+                    spacing: 12px;
+                    if Srv.server.state == "install_failed": Button {
+                        text: "Retry install";
+                        primary: true;
+                        enabled: Srv.pending == "";
+                        clicked => {
+                            Srv.act("install");
+                        }
+                    }
+                    if Srv.server.state != "install_failed" && Srv.server.can-start: Button {
+                        text: Srv.pending == "start" ? "Starting..." : "Start";
+                        primary: true;
+                        enabled: Srv.pending == "";
+                        clicked => {
+                            Srv.act("start");
+                        }
+                    }
+                    if Srv.server.state != "install_failed" && !Srv.server.can-start: Button {
+                        text: Srv.server.state == "stopping" ? "Stopping..." : "Stop";
+                        enabled: Srv.pending == "" && Srv.server.can-stop;
+                        clicked => {
+                            Srv.act("stop");
+                        }
+                    }
+                    Button {
+                        text: "Restart";
+                        enabled: Srv.pending == "" && (Srv.server.can-start || Srv.server.can-stop);
+                        clicked => {
+                            Srv.act("restart");
+                        }
+                    }
+                    if Srv.server.can-kill: Button {
+                        text: Srv.pending == "kill" ? "Killing..." : "Kill";
+                        danger: true;
+                        enabled: Srv.pending != "kill" && (Srv.pending == "" || Srv.pending == "stop" || Srv.pending == "restart");
+                        clicked => {
+                            Srv.act("kill");
+                        }
+                    }
+                    Button {
+                        text: "Delete";
+                        danger: true;
+                        enabled: Srv.pending == "" && Srv.server.can-delete;
+                        clicked => {
+                            Srv.delete-backups = false;
+                            Srv.confirm-delete = true;
+                        }
+                    }
+                }
+            }
+        }
+        if Srv.error != "": VerticalLayout {
+            padding-bottom: 16px;
+            ErrorBox {
+                text: Srv.error;
+            }
+        }
+        if Srv.server.error != "" && (Srv.server.state == "crashed" || Srv.server.state == "install_failed"): VerticalLayout {
+            padding-bottom: 16px;
+            ErrorBox {
+                text: Srv.server.error;
+            }
+        }
+        if Srv.server.task != "": VerticalLayout {
+            padding-bottom: 16px;
+            WarnBox {
+                text: "A " + Srv.server.task + " is in progress.";
+            }
+        }
+        VerticalLayout {
+            padding-bottom: 16px;
+            Tabs {
+                labels: ["Console", "Files", "Backups", "Settings"];
+                ids: ["console", "files", "backups", "settings"];
+                current: Shell.tab;
+                select(t) => {
+                    Shell.open-server(Srv.server.id, t);
+                }
+            }
+        }
+        if Shell.tab == "console" && !root.narrow: HorizontalLayout {
+            spacing: 16px;
+            alignment: stretch;
+            ConsoleBox {
+                horizontal-stretch: 1;
+                height: max(420px, root.view-height - 290px);
+            }
+            Aside {
+                width: 320px;
+            }
+        }
+        if Shell.tab == "console" && root.narrow: VerticalLayout {
+            spacing: 16px;
+            ConsoleBox {
+                height: max(420px, root.view-height * 0.6);
+            }
+            Aside { }
+        }
+        if Shell.tab == "files": FilesTab {
+            narrow: root.narrow;
+        }
+        if Shell.tab == "backups": BackupsTab {
+            narrow: root.narrow;
+        }
+        if Shell.tab == "settings": ServerSettingsTab {
+            narrow: root.narrow;
+        }
+    }
+}

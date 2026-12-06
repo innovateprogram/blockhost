@@ -1,0 +1,496 @@
+export struct ServerItem {
+    id: string,
+    name: string,
+    meta: string,
+    type-label: string,
+    version: string,
+    port: int,
+    ram-mb: int,
+    ram-label: string,
+    java: int,
+    state: string,
+    kind: string,
+    state-label: string,
+    error: string,
+    task: string,
+    players-text: string,
+    cpu-text: string,
+    mem-text: string,
+    row-ram: string,
+    mem-pct: float,
+    tps-text: string,
+    uptime-text: string,
+    players: [string],
+    running: bool,
+    active: bool,
+    can-start: bool,
+    can-stop: bool,
+    can-delete: bool,
+    can-kill: bool,
+    stopped: bool,
+    transitional: bool,
+    is-paper: bool,
+    busy: bool,
+}
+
+export struct HostView {
+    ready: bool,
+    cpu: float,
+    cpu-text: string,
+    cpu-sub: string,
+    mem: float,
+    mem-text: string,
+    mem-sub: string,
+    disk: float,
+    disk-text: string,
+    disk-sub: string,
+    net-in: string,
+    net-out: string,
+    uptime: string,
+}
+
+export struct ChartSeries {
+    label: string,
+    color: color,
+    commands: string,
+}
+
+export struct ChartView {
+    ready: bool,
+    series: [ChartSeries],
+    y-labels: [string],
+    y-pos: [float],
+    t0: string,
+    t1: string,
+}
+
+export struct HoverRow {
+    label: string,
+    color: color,
+    value: string,
+    y: float,
+    has: bool,
+}
+
+export struct HoverInfo {
+    valid: bool,
+    x: float,
+    time: string,
+    rows: [HoverRow],
+}
+
+export struct Span {
+    col: int,
+    text: string,
+    fg: color,
+    bg: color,
+    has-bg: bool,
+    bold: bool,
+    underline: bool,
+}
+
+export struct Line {
+    spans: [Span],
+}
+
+export struct FileItem {
+    name: string,
+    dir: bool,
+    size: string,
+    modified: string,
+    zip: bool,
+    selected: bool,
+}
+
+export struct UploadItem {
+    name: string,
+    progress: float,
+    text: string,
+    error: string,
+}
+
+export struct BackupItem {
+    name: string,
+    label: string,
+    size: string,
+}
+
+export struct PropField {
+    key: string,
+    label: string,
+    kind: string,
+    value: string,
+    options: [string],
+    index: int,
+    wide: bool,
+}
+
+export struct FieldRow {
+    a: PropField,
+    b: PropField,
+    has-b: bool,
+}
+
+export struct PropRow {
+    key: string,
+    value: string,
+    managed: bool,
+    shown: string,
+}
+
+export struct PlayerItem {
+    name: string,
+}
+
+export struct TokenItem {
+    id: string,
+    name: string,
+    info: string,
+}
+
+export struct WifiItem {
+    ssid: string,
+    signal: int,
+    security: string,
+    sec-label: string,
+    saved: bool,
+    connected: bool,
+}
+
+export struct HostEntry {
+    id: string,
+    name: string,
+    address: string,
+    detail: string,
+    saved: bool,
+    found: bool,
+}
+
+export struct Msg {
+    ok: bool,
+    text: string,
+}
+
+export global Shell {
+    in property <bool> kiosk;
+    in-out property <string> screen: "boot";
+    in property <string> boot-text: "Loading...";
+    in-out property <string> page: "dashboard";
+    in-out property <string> tab: "console";
+    in property <bool> offline;
+    in property <string> hostname;
+    in property <string> connected-to;
+    in property <bool> idle;
+    in property <string> toast;
+    callback navigate(string);
+    callback open-server(string, string);
+    callback toggle-theme();
+    callback switch-server();
+    callback activity();
+    pure callback chart-hover(string, float) -> HoverInfo;
+}
+
+export global Auth {
+    in property <bool> setup;
+    in property <bool> needs-code;
+    in property <string> host;
+    in property <[string]> timezones;
+    in-out property <int> tz-index;
+    in-out property <string> hostname-input;
+    in-out property <string> code;
+    in-out property <string> password;
+    in-out property <string> confirm;
+    in property <bool> busy;
+    in property <string> error;
+    in property <[string]> warnings;
+    callback submit();
+    callback finish();
+}
+
+export global Connect {
+    in property <[HostEntry]> hosts;
+    in property <bool> scanning;
+    in-out property <string> address;
+    in property <string> error;
+    in property <bool> busy;
+    in property <string> step: "list";
+    in property <string> pin-name;
+    in property <string> pin-address;
+    in property <string> pin-fingerprint;
+    in property <bool> pin-changed;
+    in property <bool> pin-setup;
+    callback connect-address();
+    callback connect-host(string);
+    callback forget-host(string);
+    callback trust();
+    callback cancel();
+    callback rescan();
+}
+
+export global Wifi {
+    in property <bool> available;
+    in property <string> state;
+    in property <string> ssid;
+    in property <string> address;
+    in property <int> signal;
+    in property <[WifiItem]> networks;
+    in property <[string]> saved;
+    in property <bool> scanning;
+    in property <bool> connecting;
+    in property <string> error;
+    in property <string> ok-text;
+    in-out property <string> target;
+    in-out property <string> password;
+    in-out property <bool> hidden;
+    in-out property <bool> prompt;
+    in property <bool> online;
+    callback scan();
+    callback choose(WifiItem);
+    callback choose-hidden();
+    callback connect();
+    callback forget(string);
+    callback skip();
+    callback refresh();
+}
+
+export global Dash {
+    in property <HostView> host;
+    in property <[ServerItem]> servers;
+    in property <bool> loaded;
+    in property <string> running-text;
+    in property <string> action-error;
+    in-out property <int> range: 0;
+    in property <ChartView> cpu-chart;
+    in property <ChartView> mem-chart;
+    in property <ChartView> net-chart;
+    callback act(string, string);
+    callback set-range(int);
+}
+
+export global NewSrv {
+    in-out property <string> name: "My Server";
+    in-out property <string> kind: "paper";
+    in property <[string]> versions;
+    in-out property <int> version-index;
+    in property <bool> loading;
+    in property <string> versions-error;
+    in-out property <bool> show-unstable;
+    in property <int> mem-total;
+    in property <int> max-ram: 3072;
+    in property <int> safe-ram: 2048;
+    in-out property <float> ram: 2048;
+    in property <string> ram-text;
+    in property <string> max-text;
+    in property <string> warn-text;
+    in-out property <string> port: "25565";
+    in-out property <bool> eula;
+    in property <bool> submitting;
+    in property <string> error;
+    callback set-kind(string);
+    callback set-unstable(bool);
+    callback ram-changed(float);
+    callback submit();
+    callback open-eula();
+}
+
+export global Srv {
+    in property <ServerItem> server;
+    in property <bool> found;
+    in property <string> pending;
+    in property <string> error;
+    in property <ChartView> cpu-chart;
+    in property <ChartView> mem-chart;
+    in property <ChartView> players-chart;
+    in property <[Line]> console-lines;
+    in property <bool> console-connected;
+    in property <string> console-error;
+    in-out property <string> command;
+    in-out property <bool> follow: true;
+    in-out property <int> console-cols: 80;
+    callback act(string);
+    callback send-command();
+    callback history(int) -> string;
+    callback delete-server(bool);
+    in-out property <bool> confirm-delete;
+    in-out property <bool> delete-backups;
+}
+
+export global Files {
+    in property <string> path;
+    in property <[string]> crumbs;
+    in property <[FileItem]> entries;
+    in property <bool> loading;
+    in property <string> error;
+    in property <int> selected-count;
+    in property <[UploadItem]> uploads;
+    in property <bool> can-upload;
+    in property <bool> dragging;
+    callback open(int);
+    callback go(int);
+    callback up();
+    callback toggle(int);
+    callback upload();
+    callback download(int);
+    callback extract(int);
+    in-out property <string> modal;
+    in-out property <string> modal-input;
+    in property <string> modal-error;
+    in property <string> modal-text;
+    in-out property <string> editor-text;
+    in property <bool> editor-dirty;
+    in property <bool> editor-saving;
+    in property <string> editor-path;
+    in property <string> job-title;
+    in property <string> job-status;
+    in property <string> job-log;
+    callback ask-rename(int);
+    callback ask-delete(int);
+    callback ask-delete-selected();
+    callback ask-mkdir();
+    callback confirm();
+    callback close-modal();
+    callback editor-edited(string);
+    callback save-editor();
+}
+
+export global Backups {
+    in property <[BackupItem]> items;
+    in property <string> error;
+    in property <bool> sched-enabled;
+    in property <int> interval-index;
+    in property <int> keep-index;
+    in property <bool> dirty;
+    in property <bool> saving;
+    in property <string> job-title;
+    in property <string> job-status;
+    in property <string> job-log;
+    in property <bool> has-job;
+    in-out property <string> modal;
+    in property <string> modal-label;
+    callback backup-now();
+    callback set-enabled(bool);
+    callback set-interval(int);
+    callback set-keep(int);
+    callback save-schedule();
+    callback ask-restore(string);
+    callback ask-delete(string);
+    callback download(string);
+    callback confirm();
+}
+
+export global SrvSet {
+    in-out property <string> name;
+    in-out property <float> ram;
+    in property <int> max-ram;
+    in property <string> ram-text;
+    in property <string> warn-text;
+    in-out property <string> port;
+    in property <bool> general-dirty;
+    in property <string> general-error;
+    in property <bool> general-saved;
+    in property <[PropField]> fields;
+    in property <[FieldRow]> field-rows;
+    in property <[PropRow]> others;
+    in-out property <bool> show-all;
+    in property <int> changed-count;
+    in property <string> props-error;
+    in property <bool> props-saved;
+    in property <[PlayerItem]> whitelist;
+    in property <[PlayerItem]> ops;
+    in-out property <string> new-wl;
+    in-out property <string> new-op;
+    in property <string> list-error;
+    in property <bool> list-busy;
+    in-out property <int> radius-index: 2;
+    in property <string> pregen-error;
+    in property <bool> has-job;
+    in property <string> job-title;
+    in property <string> job-status;
+    in property <string> job-log;
+    callback general-edited();
+    callback save-general();
+    callback set-field(string, string);
+    callback save-props();
+    callback reset-props();
+    callback add-player(string, string);
+    callback remove-player(string, string);
+    callback pregen();
+    callback cancel-pregen();
+}
+
+export global Term {
+    in property <[Line]> rows;
+    in property <int> cursor-row;
+    in property <int> cursor-col;
+    in property <bool> cursor-visible;
+    in property <string> status: "connecting";
+    in-out property <int> cols: 80;
+    in-out property <int> rows-count: 24;
+    callback resized(int, int);
+    callback key(KeyEvent) -> bool;
+    callback reconnect();
+    callback paste();
+    callback scroll(int);
+    in property <int> scrollback;
+}
+
+export global Sys {
+    in property <bool> loaded;
+    in property <bool> read-only;
+    in property <string> read-only-text;
+    in property <string> powering-off;
+    in-out property <string> hostname;
+    in property <string> saved-hostname;
+    in property <[string]> timezones;
+    in-out property <int> tz-index;
+    in property <int> saved-tz-index;
+    in property <string> display;
+    in property <bool> browser;
+    in property <bool> ssh-enabled;
+    in property <bool> ssh-available;
+    in property <bool> samba-enabled;
+    in property <bool> samba-available;
+    in property <string> samba-user;
+    in property <string> share-path;
+    in property <bool> reboot-required;
+    in property <string> version;
+    in property <string> data-dir;
+    in property <string> fingerprint;
+    in property <[TokenItem]> tokens;
+    in property <bool> has-update-job;
+    in property <string> job-title;
+    in property <string> job-status;
+    in property <string> job-log;
+    in-out property <string> pw-current;
+    in-out property <string> pw-new;
+    in-out property <string> pw-confirm;
+    in-out property <string> samba-password;
+    in-out property <string> modal;
+    in property <string> modal-name;
+    in property <Msg> msg-load;
+    in property <Msg> msg-host;
+    in property <Msg> msg-tz;
+    in property <Msg> msg-display;
+    in property <Msg> msg-browser;
+    in property <Msg> msg-ssh;
+    in property <Msg> msg-samba;
+    in property <Msg> msg-update;
+    in property <Msg> msg-power;
+    in property <Msg> msg-pw;
+    in property <Msg> msg-tokens;
+    in property <Msg> msg-wifi;
+    callback save-hostname();
+    callback save-timezone();
+    callback set-display(string);
+    callback set-browser(bool);
+    callback set-ssh(bool);
+    callback set-samba(bool);
+    callback enable-samba();
+    callback start-update();
+    callback ask-power(string);
+    callback power();
+    callback change-password();
+    callback logout();
+    callback ask-revoke(string);
+    callback revoke();
+}

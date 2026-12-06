@@ -354,16 +354,19 @@ func SyncPassword(ctx context.Context, password string) error {
 
 const issueFile = "/run/issue.d/50-blockhost.issue"
 
-func WriteIssue(setupCode string) {
+func WriteIssue(setupCode string, browser bool) {
 	if !IsRoot() {
 		return
 	}
 	var b strings.Builder
-	b.WriteString("  Manage this server in a browser:  http://\\4\n")
+	b.WriteString("  Connect with the BlockHost app:  \\4\n")
+	if browser {
+		b.WriteString("  Or open in a browser:  https://\\4\n")
+	}
 	b.WriteString("  User name for this console and SSH:  " + AdminUser + "\n\n")
 	if setupCode != "" {
 		b.WriteString("  Setup code:  " + setupCode + "\n")
-		b.WriteString("  Enter it on the setup page; the password you choose there\n")
+		b.WriteString("  Enter it in the BlockHost app; the password you choose there\n")
 		b.WriteString("  is also the password for this console.\n\n")
 	}
 	if err := os.MkdirAll(filepath.Dir(issueFile), 0o755); err != nil {
@@ -403,8 +406,16 @@ func SetDisplayMode(ctx context.Context, mode string) error {
 	if err := os.WriteFile(displayFile, []byte(mode+"\n"), 0o644); err != nil {
 		return err
 	}
-	if unitExists(UIUnit) {
-		return SetService(ctx, UIUnit, mode == "screen")
+	if !unitExists(UIUnit) {
+		return nil
 	}
-	return nil
+	if mode == "screen" {
+		_, err := run(ctx, "systemctl", "enable", "--now", UIUnit+".service")
+		return err
+	}
+	if _, err := run(ctx, "systemctl", "disable", "--now", UIUnit+".service"); err != nil {
+		return err
+	}
+	_, err := run(ctx, "systemctl", "--no-block", "start", "getty@tty1.service")
+	return err
 }

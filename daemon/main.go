@@ -26,10 +26,11 @@ import (
 	"blockhost/daemon/internal/store"
 	"blockhost/daemon/internal/system"
 	"blockhost/daemon/internal/tlscert"
+	"blockhost/daemon/internal/wifisetup"
 	"blockhost/daemon/web"
 )
 
-var version = "0.3.0"
+var version = "0.4.0"
 
 func defaultDataDir() string {
 	if os.Geteuid() == 0 {
@@ -61,6 +62,9 @@ func main() {
 	if len(os.Args) == 3 && os.Args[1] == "mc-run" {
 		os.Exit(mcrun.Main(os.Args[2]))
 	}
+	if len(os.Args) >= 2 && os.Args[1] == "wifi-setup" {
+		os.Exit(wifisetup.Main(os.Args[2:]))
+	}
 	listen := flag.String("listen", "127.0.0.1:8080", "address to serve the panel on over HTTP")
 	tlsListen := flag.String("tls-listen", defaultTLSListen(), "address to serve HTTPS on with the self-signed certificate, e.g. 127.0.0.1:8443 (empty disables it; default :443 as root, off otherwise)")
 	dataDir := flag.String("data", defaultDataDir(), "data directory")
@@ -90,10 +94,8 @@ func main() {
 		code := au.SetupCode()
 		os.WriteFile(filepath.Join(dir, "setup-code"), []byte(code+"\n"), 0o600)
 		log.Printf("first-boot setup is not finished; setup code: %s (only needed when setting up from another machine)", code)
-		system.WriteIssue(code)
 	} else {
 		os.Remove(filepath.Join(dir, "setup-code"))
-		system.WriteIssue("")
 	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -150,6 +152,12 @@ func main() {
 		Dev:         *dev,
 		Fingerprint: fingerprint,
 	}
+	issueCode := ""
+	if !au.SetupDone() {
+		issueCode = au.SetupCode()
+	}
+	system.WriteIssue(issueCode, a.BrowserEnabled())
+	go system.WatchConsoleWifi(bg)
 	handler := a.Handler()
 	srv := &http.Server{Addr: *listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	var tlsSrv *http.Server

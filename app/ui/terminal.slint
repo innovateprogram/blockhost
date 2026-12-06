@@ -1,0 +1,152 @@
+import { Theme, H1, Small } from "theme.slint";
+import { Button } from "widgets.slint";
+import { Term, Shell } from "state.slint";
+
+component TermView inherits Rectangle {
+    property <length> line-h: Theme.cell-h;
+    property <int> want-cols: max(10, floor((self.width - 8px) / Theme.cell-w));
+    property <int> want-rows: max(4, floor((self.height - 16px) / self.line-h));
+    property <bool> blink: true;
+    function report() {
+        if (root.want-cols != Term.cols || root.want-rows != Term.rows-count) {
+            Term.resized(root.want-cols, root.want-rows);
+        }
+    }
+    changed want-cols => {
+        root.report();
+    }
+    changed want-rows => {
+        root.report();
+    }
+    init => {
+        root.report();
+        fs.focus();
+    }
+    clip: true;
+    background: Theme.terminal-bg;
+    border-width: 2px;
+    border-color: fs.has-focus ? Theme.border-strong : Theme.border;
+    Rectangle {
+        x: 8px;
+        y: 8px;
+        width: parent.width - 8px;
+        height: parent.height - 16px;
+        clip: true;
+        for line[i] in Term.rows: Rectangle {
+            y: i * root.line-h;
+            height: root.line-h;
+            for s in line.spans: Rectangle {
+                x: s.col * Theme.cell-w;
+                width: s.text.character-count * Theme.cell-w;
+                height: root.line-h;
+                background: s.has-bg ? s.bg : transparent;
+                Text {
+                    x: 0;
+                    width: parent.width + Theme.cell-w;
+                    height: parent.height;
+                    vertical-alignment: center;
+                    text: s.text;
+                    font-family: Theme.mono;
+                    font-size: 13px;
+                    font-weight: s.bold ? 700 : 400;
+                    color: s.fg;
+                    wrap: no-wrap;
+                }
+                if s.underline: Rectangle {
+                    y: parent.height - 2px;
+                    height: 1px;
+                    background: s.fg;
+                }
+            }
+        }
+        if Term.cursor-visible && Term.scrollback == 0: Rectangle {
+            x: Term.cursor-col * Theme.cell-w;
+            y: Term.cursor-row * root.line-h;
+            width: Theme.cell-w;
+            height: root.line-h;
+            background: fs.has-focus ? (root.blink ? Theme.accent : transparent) : transparent;
+            border-width: fs.has-focus ? 0px : 1px;
+            border-color: Theme.accent;
+        }
+    }
+    Timer {
+        interval: 600ms;
+        running: fs.has-focus && Term.cursor-visible && !Shell.idle;
+        triggered => {
+            root.blink = !root.blink;
+        }
+    }
+    TouchArea {
+        mouse-cursor: text;
+        clicked => {
+            fs.focus();
+        }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                Term.paste();
+            }
+        }
+        scroll-event(e) => {
+            if (e.delta-y > 0) {
+                Term.scroll(3);
+                return accept;
+            }
+            if (e.delta-y < 0) {
+                Term.scroll(-3);
+                return accept;
+            }
+            return reject;
+        }
+    }
+    fs := FocusScope {
+        key-pressed(e) => {
+            root.blink = true;
+            if (Term.key(e)) {
+                return accept;
+            }
+            return reject;
+        }
+    }
+}
+
+export component TerminalPage inherits VerticalLayout {
+    in property <length> view-height;
+    spacing: 0px;
+    alignment: start;
+    HorizontalLayout {
+        spacing: 16px;
+        alignment: start;
+        H1 {
+            text: "Terminal";
+        }
+        Text {
+            text: Term.status == "open" ? "CONNECTED" : Term.status == "connecting" ? "CONNECTING" : "DISCONNECTED";
+            font-family: Theme.mono;
+            font-weight: 700;
+            font-size: 12px;
+            letter-spacing: 0.72px;
+            vertical-alignment: center;
+            color: Term.status == "open" ? Theme.accent : Term.status == "connecting" ? Theme.warn : Theme.danger;
+        }
+        if Term.status == "closed": VerticalLayout {
+            alignment: center;
+            Button {
+                text: "New session";
+                small: true;
+                clicked => {
+                    Term.reconnect();
+                }
+            }
+        }
+    }
+    VerticalLayout {
+        padding-top: 8px;
+        padding-bottom: 16px;
+        Small {
+            text: "A full shell on the server, running as the BlockHost daemon's user. Commands here can change or break the system." + (Shell.kiosk ? "" : " Right-click pastes.");
+        }
+    }
+    TermView {
+        height: max(360px, root.view-height - 200px);
+    }
+}

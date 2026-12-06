@@ -1,0 +1,240 @@
+import { Theme, H2, Key, Small } from "theme.slint";
+import { Button, Panel, ErrorBox, Toggle, Field, Select } from "widgets.slint";
+import { JobLog } from "views.slint";
+import { Backups, Files, Srv, BackupItem } from "state.slint";
+
+export component Section inherits Panel {
+    horizontal-stretch: 1;
+    preferred-width: 1px;
+    min-width: 0px;
+    height: sl.preferred-height + 4px;
+    sl := VerticalLayout {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        padding: 22px;
+        spacing: 16px;
+        @children
+    }
+}
+
+component BackupRow inherits Rectangle {
+    in property <BackupItem> item;
+    height: 45px;
+    background: ta.has-hover ? Theme.surface-2 : transparent;
+    ta := TouchArea { }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        Text {
+            text: root.item.label;
+            font-family: Theme.mono;
+            font-size: 13px;
+            color: Theme.text;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        Text {
+            text: root.item.size;
+            font-family: Theme.mono;
+            font-size: 13px;
+            color: Theme.muted;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+            width: 90px;
+        }
+        HorizontalLayout {
+            spacing: 4px;
+            alignment: end;
+            if Files.can-upload: VerticalLayout {
+                alignment: center;
+                Button {
+                    text: "Download";
+                    tiny: true;
+                    ghost: true;
+                    clicked => {
+                        Backups.download(root.item.name);
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    text: "Restore";
+                    tiny: true;
+                    ghost: true;
+                    enabled: Srv.server.stopped && Srv.server.task == "";
+                    clicked => {
+                        Backups.ask-restore(root.item.name);
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    text: "Delete";
+                    tiny: true;
+                    ghost: true;
+                    danger: true;
+                    clicked => {
+                        Backups.ask-delete(root.item.name);
+                    }
+                }
+            }
+        }
+    }
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.border;
+    }
+}
+
+component BackupList inherits Section {
+    HorizontalLayout {
+        H2 {
+            text: "BACKUPS";
+            horizontal-stretch: 1;
+        }
+        Button {
+            text: "Back up now";
+            primary: true;
+            small: true;
+            enabled: Srv.server.task == "";
+            clicked => {
+                Backups.backup-now();
+            }
+        }
+    }
+    Small {
+        text: "Backups are zip files of the world folders. A running server keeps running; world saving pauses while the backup is written.";
+    }
+    if Backups.error != "": ErrorBox {
+        text: Backups.error;
+    }
+    if Backups.has-job: JobLog {
+        title: Backups.job-title;
+        status: Backups.job-status;
+        log: Backups.job-log;
+    }
+    if Backups.items.length == 0: Rectangle {
+        height: 84px;
+        border-width: 2px;
+        border-color: Theme.border;
+        Text {
+            text: "No backups yet.";
+            color: Theme.muted;
+        }
+    }
+    if Backups.items.length > 0: VerticalLayout {
+        HorizontalLayout {
+            height: 34px;
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 12px;
+            Key {
+                text: "CREATED";
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Key {
+                text: "SIZE";
+                vertical-alignment: center;
+                horizontal-alignment: right;
+                width: 90px;
+            }
+            Rectangle {
+                width: Files.can-upload ? 254px : 160px;
+            }
+        }
+        Rectangle {
+            height: 2px;
+            background: Theme.border;
+        }
+        for b in Backups.items: BackupRow {
+            item: b;
+        }
+    }
+}
+
+component Schedule inherits Section {
+    H2 {
+        text: "SCHEDULE";
+    }
+    HorizontalLayout {
+        Text {
+            text: "Automatic backups";
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            color: Theme.text;
+        }
+        Toggle {
+            checked: Backups.sched-enabled;
+            label: "Automatic backups";
+            toggled(v) => {
+                Backups.set-enabled(v);
+            }
+        }
+    }
+    Field {
+        label: "How often";
+        Select {
+            options: ["Every hour", "Every 3 hours", "Every 6 hours", "Every 12 hours", "Every day", "Every 2 days", "Every week"];
+            current-index: Backups.interval-index;
+            enabled: Backups.sched-enabled;
+            selected(i) => {
+                Backups.set-interval(i);
+            }
+        }
+    }
+    Field {
+        label: "Keep";
+        Select {
+            options: ["All backups", "Newest 3", "Newest 5", "Newest 7", "Newest 10", "Newest 14", "Newest 30"];
+            current-index: Backups.keep-index;
+            selected(i) => {
+                Backups.set-keep(i);
+            }
+        }
+    }
+    Small {
+        text: "Older backups beyond this number are deleted after each new backup, manual ones included.";
+    }
+    Button {
+        text: "Save schedule";
+        primary: true;
+        stretch: true;
+        enabled: Backups.dirty && !Backups.saving;
+        clicked => {
+            Backups.save-schedule();
+        }
+    }
+}
+
+export component BackupsTab inherits VerticalLayout {
+    in property <bool> narrow;
+    alignment: start;
+    if !root.narrow: HorizontalLayout {
+        spacing: 16px;
+        alignment: stretch;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: start;
+            BackupList { }
+        }
+        VerticalLayout {
+            width: 320px;
+            alignment: start;
+            Schedule {
+                preferred-width: 320px;
+            }
+        }
+    }
+    if root.narrow: VerticalLayout {
+        spacing: 16px;
+        BackupList { }
+        Schedule { }
+    }
+}

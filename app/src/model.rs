@@ -1,0 +1,251 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Server {
+    pub id: String,
+    pub name: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub version: String,
+    #[serde(rename = "ramMB")]
+    pub ram_mb: i64,
+    pub port: i64,
+    pub java_major: i64,
+    pub state: String,
+    pub error: String,
+    pub started_at: Option<String>,
+    pub cpu: f64,
+    pub mem: f64,
+    pub players: Option<Vec<String>>,
+    pub player_count: i64,
+    pub max_players: i64,
+    pub tps: Option<f64>,
+    pub task: String,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct HostStats {
+    pub cpu: f64,
+    pub cores: i64,
+    pub mem_used: f64,
+    pub mem_total: f64,
+    pub disk_used: f64,
+    pub disk_total: f64,
+    pub net_rx: f64,
+    pub net_tx: f64,
+    pub temp: Option<f64>,
+    pub uptime: f64,
+    pub hostname: String,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct HostPoint {
+    pub ts: i64,
+    pub cpu: Option<f64>,
+    pub mem_used: f64,
+    pub mem_total: f64,
+    pub net_rx: Option<f64>,
+    pub net_tx: Option<f64>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ServerPoint {
+    pub ts: i64,
+    pub cpu: Option<f64>,
+    pub mem: Option<f64>,
+    pub players: Option<f64>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct History<P> {
+    pub points: Vec<P>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Version {
+    pub id: String,
+    pub stable: bool,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AuthState {
+    pub setup_done: bool,
+    pub authenticated: bool,
+    pub needs_code: bool,
+    pub hostname: String,
+    pub timezone: String,
+    pub version: String,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Discover {
+    pub service: String,
+    pub version: String,
+    pub hostname: String,
+    pub setup_done: bool,
+    pub fingerprint: String,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct FileEntry {
+    pub name: String,
+    pub dir: bool,
+    pub size: i64,
+    pub modified: String,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct FileList {
+    pub path: String,
+    pub entries: Vec<FileEntry>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Backup {
+    pub name: String,
+    pub size: i64,
+    pub created: String,
+}
+
+#[derive(Deserialize, Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Schedule {
+    pub enabled: bool,
+    pub interval_hours: i64,
+    pub keep: i64,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Job {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub status: String,
+    pub error: String,
+    pub lines: Vec<String>,
+    pub next: i64,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Property {
+    pub key: String,
+    pub value: String,
+    pub managed: bool,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Player {
+    pub uuid: String,
+    pub name: String,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Token {
+    pub id: String,
+    pub kind: String,
+    pub name: String,
+    pub created: i64,
+    pub last_used: i64,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Service {
+    pub available: bool,
+    pub enabled: bool,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SystemSettings {
+    pub hostname: String,
+    pub timezone: String,
+    pub root: bool,
+    pub systemd: bool,
+    pub ssh: Service,
+    pub samba: Service,
+    pub samba_user: String,
+    pub reboot_required: bool,
+    pub fingerprint: String,
+    pub version: String,
+    pub data_dir: String,
+    pub display: String,
+    pub browser: bool,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SystemInfo {
+    pub mem_total: f64,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct NetInterface {
+    pub name: String,
+    pub kind: String,
+    pub addresses: Vec<String>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct NetworkStatus {
+    pub online: bool,
+    pub wifi: bool,
+    pub interfaces: Vec<NetInterface>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct WifiStatus {
+    pub available: bool,
+    pub state: String,
+    pub ssid: String,
+    pub signal: i64,
+    pub addresses: Vec<String>,
+    pub saved: Vec<String>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct WifiNetwork {
+    pub ssid: String,
+    pub signal: i64,
+    pub security: String,
+    pub saved: bool,
+    pub connected: bool,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Paired {
+    pub token: String,
+    pub id: String,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct SetupResult {
+    pub warnings: Vec<String>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Prefs {
+    pub theme: String,
+}

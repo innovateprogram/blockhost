@@ -1,0 +1,338 @@
+import { Theme } from "theme.slint";
+import { ChartView, HoverInfo, Line } from "state.slint";
+
+export component Chart inherits Rectangle {
+    in property <ChartView> data;
+    in property <string> chart-id;
+    in property <length> plot-height: 140px;
+    callback hover-at(string, float) -> HoverInfo;
+    property <length> pad-l: 64px;
+    property <length> pad-r: 8px;
+    property <length> pad-t: 8px;
+    property <length> pad-b: 24px;
+    property <bool> multi: data.series.length > 1;
+    property <length> legend-h: multi ? 26px : 0px;
+    property <length> plot-w: max(10px, root.width - pad-l - pad-r);
+    property <length> plot-h: plot-height - pad-t - pad-b;
+    property <HoverInfo> hv;
+    property <bool> over;
+    property <bool> hovering: over && hv.valid;
+    height: legend-h + plot-height;
+    min-width: 120px;
+    if root.multi: HorizontalLayout {
+        y: 0;
+        height: 18px;
+        spacing: 16px;
+        alignment: start;
+        for s in root.data.series: HorizontalLayout {
+            spacing: 6px;
+            Rectangle {
+                width: 10px;
+                height: 10px;
+                y: 4px;
+                background: s.color;
+            }
+            Text {
+                text: s.label;
+                font-size: 12px;
+                color: Theme.muted;
+                vertical-alignment: center;
+            }
+        }
+    }
+    if !root.data.ready: Rectangle {
+        y: root.legend-h;
+        height: root.plot-height;
+        border-width: 2px;
+        border-color: Theme.border;
+        Text {
+            text: "Collecting data...";
+            font-family: Theme.mono;
+            font-size: 12px;
+            color: Theme.muted;
+        }
+    }
+    if root.data.ready: Rectangle {
+        y: root.legend-h;
+        height: root.plot-height;
+        for lbl[i] in root.data.y-labels: Rectangle {
+            property <length> ly: root.pad-t + (1 - root.data.y-pos[i]) * root.plot-h;
+            Rectangle {
+                x: root.pad-l;
+                y: parent.ly;
+                width: root.plot-w;
+                height: 1px;
+                background: Theme.border;
+            }
+            Text {
+                x: 0;
+                y: parent.ly - 8px;
+                width: root.pad-l - 8px;
+                height: 16px;
+                text: lbl;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                font-family: Theme.mono;
+                font-size: 11px;
+                color: Theme.muted;
+            }
+        }
+        Text {
+            x: root.pad-l;
+            y: root.plot-height - 18px;
+            text: root.data.t0;
+            font-family: Theme.mono;
+            font-size: 11px;
+            color: Theme.muted;
+        }
+        Text {
+            x: root.width - root.pad-r - self.preferred-width;
+            y: root.plot-height - 18px;
+            text: root.data.t1;
+            font-family: Theme.mono;
+            font-size: 11px;
+            color: Theme.muted;
+        }
+        for s in root.data.series: Path {
+            x: root.pad-l - 1px;
+            y: root.pad-t - 1px;
+            width: root.plot-w + 2px;
+            height: root.plot-h + 2px;
+            viewbox-width: 1000;
+            viewbox-height: 1000;
+            fit: fill;
+            commands: s.commands;
+            stroke: s.color;
+            stroke-width: 2px;
+            fill: transparent;
+        }
+        if root.hovering: Rectangle {
+            x: root.pad-l + root.hv.x * root.plot-w;
+            y: root.pad-t;
+            width: 1px;
+            height: root.plot-h;
+            background: Theme.muted;
+        }
+        if root.hovering: Rectangle {
+            for r in root.hv.rows: Rectangle {
+                visible: r.has;
+                x: root.pad-l + root.hv.x * root.plot-w - 4px;
+                y: root.pad-t + (1 - r.y) * root.plot-h - 4px;
+                width: 8px;
+                height: 8px;
+                background: r.color;
+                border-width: 2px;
+                border-color: Theme.surface;
+            }
+        }
+        TouchArea {
+            changed has-hover => {
+                root.over = self.has-hover;
+            }
+            moved => {
+                root.hv = root.hover-at(root.chart-id, (self.mouse-x - root.pad-l) / root.plot-w);
+            }
+        }
+        if root.hovering: tip := Rectangle {
+            property <length> cx: root.pad-l + root.hv.x * root.plot-w;
+            x: cx > root.width / 2 ? cx - self.width - 12px : cx + 12px;
+            y: 0;
+            width: tl.preferred-width + 28px;
+            height: tl.preferred-height + 20px;
+            background: Theme.surface;
+            border-width: 2px;
+            border-color: Theme.border-strong;
+            tl := VerticalLayout {
+                x: 14px;
+                y: 10px;
+                width: parent.width - 28px;
+                height: parent.height - 20px;
+                spacing: 2px;
+                Text {
+                    text: root.hv.time;
+                    font-family: Theme.mono;
+                    font-size: 12px;
+                    color: Theme.muted;
+                }
+                for r in root.hv.rows: HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle {
+                        width: 10px;
+                        height: 10px;
+                        y: 4px;
+                        background: r.color;
+                    }
+                    Text {
+                        text: r.label;
+                        font-size: 12px;
+                        color: Theme.text;
+                    }
+                    Rectangle {
+                        min-width: 12px;
+                        horizontal-stretch: 1;
+                    }
+                    Text {
+                        text: r.value;
+                        font-family: Theme.mono;
+                        font-weight: 700;
+                        font-size: 12px;
+                        color: Theme.text;
+                        horizontal-alignment: right;
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component LinesView inherits Rectangle {
+    in property <[Line]> lines;
+    in property <length> line-h: 15.6px;
+    in-out property <bool> follow: true;
+    out property <int> cols: floor((self.width - 20px) / Theme.cell-w);
+    out property <int> visible-rows: floor(self.height / line-h);
+    property <int> count: lines.length;
+    property <length> max-scroll: min(0px, fl.height - fl.content-height);
+    function to-bottom() {
+        fl.content-y = root.max-scroll;
+    }
+    changed count => {
+        if (root.follow) {
+            root.to-bottom();
+        }
+    }
+    changed height => {
+        if (root.follow) {
+            root.to-bottom();
+        }
+    }
+    clip: true;
+    fl := Flickable {
+        x: 8px;
+        width: parent.width - 20px;
+        height: parent.height;
+        content-width: self.width;
+        content-height: root.lines.length * root.line-h;
+        flicked => {
+            root.follow = self.content-y <= root.max-scroll + 4px;
+        }
+        for line[i] in root.lines: Rectangle {
+            y: i * root.line-h;
+            height: root.line-h;
+            for s in line.spans: Rectangle {
+                x: s.col * Theme.cell-w;
+                width: s.text.character-count * Theme.cell-w;
+                height: root.line-h;
+                background: s.has-bg ? s.bg : transparent;
+                Text {
+                    x: 0;
+                    width: parent.width + Theme.cell-w;
+                    height: parent.height;
+                    vertical-alignment: center;
+                    text: s.text;
+                    font-family: Theme.mono;
+                    font-size: 13px;
+                    font-weight: s.bold ? 700 : 400;
+                    color: s.fg;
+                    wrap: no-wrap;
+                }
+                if s.underline: Rectangle {
+                    y: parent.height - 2px;
+                    height: 1px;
+                    background: s.fg;
+                }
+            }
+        }
+    }
+    if fl.content-height > fl.height: Rectangle {
+        x: parent.width - 12px;
+        width: 12px;
+        property <length> thumb-h: max(24px, fl.height * fl.height / fl.content-height);
+        property <length> range: fl.content-height - fl.height;
+        Rectangle {
+            y: parent.range > 0 ? (-fl.content-y / parent.range) * (fl.height - parent.thumb-h) : 0;
+            height: parent.thumb-h;
+            background: Theme.border-strong;
+            border-width: 2px;
+            border-color: Theme.terminal-bg;
+        }
+        TouchArea {
+            property <length> start-y;
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down) {
+                    self.start-y = fl.content-y;
+                }
+            }
+            moved => {
+                if (self.pressed && parent.range > 0) {
+                    fl.content-y = max(-parent.range, min(0px, self.start-y - (self.mouse-y - self.pressed-y) * fl.content-height / fl.height));
+                    root.follow = fl.content-y <= root.max-scroll + 4px;
+                }
+            }
+        }
+    }
+}
+
+export component JobLog inherits Rectangle {
+    in property <string> title;
+    in property <string> status;
+    in property <string> log;
+    border-width: 2px;
+    border-color: Theme.border;
+    background: Theme.terminal-bg;
+    min-height: lay.preferred-height + 4px;
+    lay := VerticalLayout {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        Rectangle {
+            background: Theme.surface;
+            height: 34px;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                Text {
+                    text: root.title == "" ? "Working..." : root.title;
+                    font-family: Theme.mono;
+                    font-weight: 700;
+                    font-size: 12px;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: root.status.to-uppercase();
+                    font-family: Theme.mono;
+                    font-weight: 700;
+                    font-size: 12px;
+                    letter-spacing: 0.72px;
+                    vertical-alignment: center;
+                    color: root.status == "done" ? Theme.accent : root.status == "failed" ? Theme.danger : Theme.warn;
+                }
+            }
+        }
+        Rectangle {
+            height: 2px;
+            background: Theme.border;
+        }
+        Rectangle {
+            height: min(240px, lt.preferred-height + 24px);
+            clip: true;
+            jf := Flickable {
+                x: 12px;
+                width: parent.width - 24px;
+                content-height: lt.preferred-height + 24px;
+                content-y: min(0px, self.height - self.content-height);
+                lt := Text {
+                    y: 12px;
+                    width: parent.width;
+                    text: root.log == "" ? " " : root.log;
+                    font-family: Theme.mono;
+                    font-size: 12px;
+                    color: Theme.text;
+                    wrap: char-wrap;
+                }
+            }
+        }
+    }
+}

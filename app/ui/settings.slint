@@ -1,0 +1,555 @@
+import { Theme, H1, H2, Key, Small, FieldLabel } from "theme.slint";
+import { Button, Panel, ErrorBox, WarnBox, OkText, Toggle, Field, Select, TextField, ChoiceSeg } from "widgets.slint";
+import { JobLog } from "views.slint";
+import { Section } from "backups.slint";
+import { WifiList } from "auth.slint";
+import { Sys, Wifi, Shell, Msg, TokenItem } from "state.slint";
+
+component Note inherits VerticalLayout {
+    in property <Msg> m;
+    if root.m.text != "" && root.m.ok: OkText {
+        text: root.m.text;
+    }
+    if root.m.text != "" && !root.m.ok: ErrorBox {
+        text: root.m.text;
+    }
+}
+
+component Svc inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> desc;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    spacing: 16px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 2px;
+        Text {
+            text: root.title;
+            font-weight: 700;
+            font-size: 14px;
+            color: Theme.text;
+        }
+        Text {
+            text: root.desc;
+            font-size: 13px;
+            color: Theme.muted;
+            wrap: word-wrap;
+        }
+    }
+    VerticalLayout {
+        alignment: start;
+        Toggle {
+            checked: root.checked;
+            enabled: root.enabled;
+            label: root.title;
+            toggled(v) => {
+                root.toggled(v);
+            }
+        }
+    }
+}
+
+component SaveRow inherits HorizontalLayout {
+    spacing: 8px;
+    @children
+}
+
+component SystemSection inherits Section {
+    H2 {
+        text: "SYSTEM";
+    }
+    Field {
+        label: "Server name";
+        SaveRow {
+            TextField {
+                text <=> Sys.hostname;
+                enabled: !Sys.read-only;
+            }
+            Button {
+                text: "Save";
+                enabled: !Sys.read-only && Sys.loaded && Sys.hostname != Sys.saved-hostname;
+                clicked => {
+                    Sys.save-hostname();
+                }
+            }
+        }
+    }
+    Note {
+        m: Sys.msg-host;
+    }
+    Field {
+        label: "Timezone";
+        SaveRow {
+            Select {
+                options: Sys.timezones;
+                current-index <=> Sys.tz-index;
+                enabled: !Sys.read-only;
+            }
+            Button {
+                text: "Save";
+                enabled: !Sys.read-only && Sys.loaded && Sys.tz-index != Sys.saved-tz-index;
+                clicked => {
+                    Sys.save-timezone();
+                }
+            }
+        }
+    }
+    Note {
+        m: Sys.msg-tz;
+    }
+}
+
+component WifiSection inherits Section {
+    HorizontalLayout {
+        H2 {
+            text: "WI-FI";
+            horizontal-stretch: 1;
+        }
+        if Wifi.available: Button {
+            text: Wifi.scanning ? "Scanning..." : "Scan";
+            small: true;
+            enabled: !Wifi.scanning && !Wifi.connecting && !Sys.read-only;
+            clicked => {
+                Wifi.scan();
+            }
+        }
+    }
+    if !Wifi.available: Small {
+        text: "No Wi-Fi adapter found. This server uses a network cable.";
+    }
+    if Wifi.available: VerticalLayout {
+        spacing: 16px;
+        HorizontalLayout {
+            spacing: 12px;
+            Rectangle {
+                width: 12px;
+                height: 12px;
+                y: (parent.height - 12px) / 2;
+                background: Wifi.state == "connected" ? Theme.accent : transparent;
+                border-width: 2px;
+                border-color: Wifi.state == "connected" ? Theme.accent : Wifi.state == "connecting" ? Theme.warn : Theme.muted;
+            }
+            Text {
+                text: Wifi.state == "connected" ? "Connected to " + Wifi.ssid : Wifi.state == "connecting" ? "Connecting..." : "Not connected";
+                font-size: 14px;
+                color: Theme.text;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            Text {
+                text: Wifi.address;
+                font-family: Theme.mono;
+                font-size: 12px;
+                color: Theme.muted;
+                vertical-alignment: center;
+            }
+        }
+        if Wifi.networks.length > 0 || Wifi.scanning: WifiList { }
+        if Wifi.saved.length > 0: VerticalLayout {
+            spacing: 8px;
+            FieldLabel {
+                text: "SAVED NETWORKS";
+            }
+            for s in Wifi.saved: HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 4px;
+                height: 40px;
+                spacing: 12px;
+                Text {
+                    text: s;
+                    font-size: 13px;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: "Forget";
+                        tiny: true;
+                        ghost: true;
+                        danger: true;
+                        enabled: !Sys.read-only;
+                        clicked => {
+                            Wifi.forget(s);
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                text: "Hidden network";
+                small: true;
+                ghost: true;
+                enabled: !Sys.read-only && !Wifi.connecting;
+                clicked => {
+                    Wifi.choose-hidden();
+                }
+            }
+        }
+    }
+    if Wifi.error != "": ErrorBox {
+        text: Wifi.error;
+    }
+    if Wifi.ok-text != "": OkText {
+        text: Wifi.ok-text;
+    }
+}
+
+component DisplaySection inherits Section {
+    H2 {
+        text: "DISPLAY";
+    }
+    Small {
+        text: "What this machine shows on its own monitor. With screen runs the BlockHost app full-screen. Headless shows a text console with the address and setup code.";
+    }
+    HorizontalLayout {
+        alignment: start;
+        ChoiceSeg {
+            labels: ["With screen", "Headless"];
+            current: Sys.display == "screen" ? 0 : Sys.display == "headless" ? 1 : -1;
+            enabled: !Sys.read-only;
+            select(i) => {
+                Sys.set-display(i == 0 ? "screen" : "headless");
+            }
+        }
+    }
+    Note {
+        m: Sys.msg-display;
+    }
+}
+
+component ServicesSection inherits Section {
+    H2 {
+        text: "SERVICES";
+    }
+    Svc {
+        title: "Browser access";
+        desc: "Serves the web panel at https://" + Sys.hostname + ".local for any browser on your network. Off by default; the BlockHost app does not need it.";
+        checked: Sys.browser;
+        enabled: !Sys.read-only;
+        toggled(v) => {
+            Sys.set-browser(v);
+        }
+    }
+    Note {
+        m: Sys.msg-browser;
+    }
+    Svc {
+        title: "SSH";
+        desc: "Remote shell on port 22. Log in as blockhost with the admin password.";
+        checked: Sys.ssh-enabled;
+        enabled: !Sys.read-only && Sys.ssh-available;
+        toggled(v) => {
+            Sys.set-ssh(v);
+        }
+    }
+    if Sys.loaded && !Sys.ssh-available: Small {
+        text: "OpenSSH server is not installed.";
+    }
+    Note {
+        m: Sys.msg-ssh;
+    }
+    Svc {
+        title: "Windows file sharing";
+        desc: "Shows the server folders in Windows Explorer as " + Sys.share-path + ". Log in as " + Sys.samba-user + " with the admin password.";
+        checked: Sys.samba-enabled;
+        enabled: !Sys.read-only && Sys.samba-available;
+        toggled(v) => {
+            Sys.set-samba(v);
+        }
+    }
+    if Sys.loaded && !Sys.samba-available: Small {
+        text: "Samba is not installed.";
+    }
+    Note {
+        m: Sys.msg-samba;
+    }
+}
+
+component UpdatesSection inherits Section {
+    HorizontalLayout {
+        H2 {
+            text: "UPDATES";
+            horizontal-stretch: 1;
+        }
+        if Sys.reboot-required: Text {
+            text: "Reboot required";
+            font-family: Theme.mono;
+            font-weight: 700;
+            font-size: 12px;
+            color: Theme.warn;
+        }
+    }
+    Small {
+        text: "Installs the latest Debian and BlockHost packages. Minecraft servers keep running.";
+    }
+    HorizontalLayout {
+        alignment: start;
+        Button {
+            text: "Check and install updates";
+            enabled: !Sys.read-only && !Sys.has-update-job;
+            clicked => {
+                Sys.start-update();
+            }
+        }
+    }
+    Note {
+        m: Sys.msg-update;
+    }
+    if Sys.has-update-job: JobLog {
+        title: Sys.job-title;
+        status: Sys.job-status;
+        log: Sys.job-log;
+    }
+}
+
+component PowerSection inherits Section {
+    H2 {
+        text: "POWER";
+    }
+    Small {
+        text: "Running Minecraft servers are stopped and saved first.";
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        alignment: start;
+        Button {
+            text: "Restart";
+            enabled: !Sys.read-only;
+            clicked => {
+                Sys.ask-power("reboot");
+            }
+        }
+        Button {
+            text: "Shut down";
+            danger: true;
+            enabled: !Sys.read-only;
+            clicked => {
+                Sys.ask-power("shutdown");
+            }
+        }
+    }
+    Note {
+        m: Sys.msg-power;
+    }
+}
+
+component PasswordSection inherits Section {
+    H2 {
+        text: "ADMIN PASSWORD";
+    }
+    Field {
+        label: "Current password";
+        TextField {
+            text <=> Sys.pw-current;
+            password: true;
+        }
+    }
+    Field {
+        label: "New password";
+        TextField {
+            text <=> Sys.pw-new;
+            password: true;
+        }
+    }
+    Field {
+        label: "Confirm new password";
+        TextField {
+            text <=> Sys.pw-confirm;
+            password: true;
+            accepted => {
+                Sys.change-password();
+            }
+        }
+    }
+    Note {
+        m: Sys.msg-pw;
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        alignment: start;
+        Button {
+            text: "Change password";
+            primary: true;
+            clicked => {
+                Sys.change-password();
+            }
+        }
+        Button {
+            text: Shell.kiosk ? "Lock screen" : "Log out";
+            ghost: true;
+            clicked => {
+                Sys.logout();
+            }
+        }
+    }
+}
+
+component DevicesSection inherits Section {
+    H2 {
+        text: "PAIRED DEVICES";
+    }
+    Small {
+        text: "Apps that signed in with the admin password, including this screen. Remove one to sign it out.";
+    }
+    if Sys.tokens.length == 0: Small {
+        text: "No devices are paired.";
+    }
+    VerticalLayout {
+        spacing: 8px;
+        for t in Sys.tokens: Rectangle {
+            border-width: 2px;
+            border-color: Theme.border;
+            height: dl.preferred-height + 4px;
+            dl := HorizontalLayout {
+                x: 2px;
+                y: 2px;
+                width: parent.width - 4px;
+                padding-left: 10px;
+                padding-right: 10px;
+                padding-top: 6px;
+                padding-bottom: 6px;
+                spacing: 12px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    Text {
+                        text: t.name;
+                        font-weight: 700;
+                        font-size: 14px;
+                        color: Theme.text;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: t.info;
+                        font-family: Theme.mono;
+                        font-size: 11px;
+                        color: Theme.muted;
+                        overflow: elide;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: "Remove";
+                        small: true;
+                        ghost: true;
+                        danger: true;
+                        clicked => {
+                            Sys.ask-revoke(t.id);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Note {
+        m: Sys.msg-tokens;
+    }
+}
+
+component AboutRow inherits HorizontalLayout {
+    in property <string> k;
+    in property <string> v;
+    in property <length> size: 13px;
+    spacing: 16px;
+    Key {
+        text: root.k;
+        width: 110px;
+    }
+    Text {
+        text: root.v;
+        font-family: Theme.mono;
+        font-size: root.size;
+        color: Theme.text;
+        wrap: char-wrap;
+        horizontal-stretch: 1;
+    }
+}
+
+component AboutSection inherits Section {
+    H2 {
+        text: "ABOUT";
+    }
+    VerticalLayout {
+        spacing: 8px;
+        AboutRow {
+            k: "VERSION";
+            v: Sys.version;
+        }
+        AboutRow {
+            k: "DATA FOLDER";
+            v: Sys.data-dir;
+        }
+        AboutRow {
+            k: "CERTIFICATE";
+            v: Sys.fingerprint == "" ? "HTTPS disabled" : Sys.fingerprint;
+            size: 11px;
+        }
+        if Shell.connected-to != "": AboutRow {
+            k: "CONNECTED TO";
+            v: Shell.connected-to;
+        }
+    }
+}
+
+component LeftCol inherits VerticalLayout {
+    spacing: 16px;
+    alignment: start;
+    SystemSection { }
+    WifiSection { }
+    DisplaySection { }
+    ServicesSection { }
+    UpdatesSection { }
+    PowerSection { }
+}
+
+component RightCol inherits VerticalLayout {
+    spacing: 16px;
+    alignment: start;
+    PasswordSection { }
+    DevicesSection { }
+    AboutSection { }
+}
+
+export component SettingsPage inherits VerticalLayout {
+    in property <bool> narrow;
+    spacing: 16px;
+    alignment: start;
+    H1 {
+        text: "Settings";
+    }
+    if Sys.powering-off != "": WarnBox {
+        text: Sys.powering-off;
+    }
+    if Sys.read-only: WarnBox {
+        text: Sys.read-only-text;
+    }
+    Note {
+        m: Sys.msg-load;
+    }
+    if !root.narrow: HorizontalLayout {
+        spacing: 16px;
+        LeftCol {
+            horizontal-stretch: 1;
+            preferred-width: 1px;
+            min-width: 0px;
+        }
+        RightCol {
+            horizontal-stretch: 1;
+            preferred-width: 1px;
+            min-width: 0px;
+        }
+    }
+    if root.narrow: VerticalLayout {
+        spacing: 16px;
+        LeftCol { }
+        RightCol { }
+    }
+}

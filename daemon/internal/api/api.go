@@ -81,6 +81,12 @@ func (a *API) Handler() http.Handler {
 	priv("PUT /api/system/samba", a.setSamba)
 	priv("POST /api/system/update", a.systemUpdate)
 	priv("POST /api/system/{action}", a.power)
+	priv("PUT /api/system/browser", a.setBrowser)
+	mux.Handle("GET /api/network", a.setupOrAuth(a.networkStatus))
+	mux.Handle("GET /api/network/wifi", a.setupOrAuth(a.wifiStatus))
+	mux.Handle("POST /api/network/wifi/scan", a.setupOrAuth(a.wifiScan))
+	mux.Handle("POST /api/network/wifi/connect", a.setupOrAuth(a.wifiConnect))
+	mux.Handle("POST /api/network/wifi/forget", a.setupOrAuth(a.wifiForget))
 	priv("GET /api/jobs/{jid}", a.getJob)
 	priv("GET /api/terminal", a.terminal)
 
@@ -124,7 +130,7 @@ func (a *API) Handler() http.Handler {
 		writeError(w, http.StatusNotFound, "not found")
 	})
 	mux.Handle("/", a.static())
-	return securityHeaders(logRequests(mux))
+	return securityHeaders(logRequests(a.browserGate(mux)))
 }
 
 func securityHeaders(h http.Handler) http.Handler {

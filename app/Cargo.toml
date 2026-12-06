@@ -1,0 +1,50 @@
+[package]
+name = "blockhost-ui"
+version = "0.4.0"
+edition = "2024"
+description = "BlockHost app: the server screen and the Windows desktop app"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "blockhost-ui"
+path = "src/main.rs"
+
+[dependencies]
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "renderer-software"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "net", "fs", "io-util"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider", "stream", "http2"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "handshake", "__rustls-tls"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+mdns-sd = "0.22"
+vte = "0.15"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+urlencoding = "2"
+gethostname = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+slint = { version = "1.19", default-features = false, features = ["backend-linuxkms-noseat", "backend-winit"] }
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+slint = { version = "1.19", default-features = false, features = ["backend-winit", "unstable-winit-030"] }
+tray-icon = "0.28"
+notify-rust = "4.19"
+rfd = { version = "0.18", default-features = false }
+arboard = { version = "3", default-features = false }
+
+[build-dependencies]
+slint-build = "1.19"
+
+winresource = "0.1"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 4
+strip = true
+panic = "abort"

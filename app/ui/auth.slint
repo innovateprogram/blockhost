@@ -1,0 +1,520 @@
+import { Theme, H1, H2, Body, Small, FieldLabel } from "theme.slint";
+import { Button, TextField, Field, Select, Brand, Panel, ErrorBox, WarnBox, OkText, Scroller, Checkbox, LinkText } from "widgets.slint";
+import { Auth, Connect, Wifi, Shell, WifiItem, HostEntry } from "state.slint";
+
+component Card inherits Panel {
+    in property <length> card-width: 440px;
+    preferred-width: card-width;
+    max-width: card-width;
+    horizontal-stretch: 1;
+    height: lay.preferred-height + 4px;
+    lay := VerticalLayout {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        padding: 30px;
+        spacing: 20px;
+        @children
+    }
+}
+
+component Centered inherits Rectangle {
+    background: Theme.bg;
+    Scroller {
+        content-height: col.preferred-height;
+        col := VerticalLayout {
+            width: parent.width;
+            min-height: root.height;
+            alignment: center;
+            padding: 24px;
+            spacing: 24px;
+            @children
+        }
+    }
+}
+
+export component BootScreen inherits Rectangle {
+    background: Theme.bg;
+    Text {
+        text: Shell.boot-text;
+        font-family: Theme.mono;
+        font-size: 13px;
+        color: Theme.muted;
+    }
+}
+
+export component AuthScreen inherits Centered {
+    HorizontalLayout {
+        alignment: center;
+        Brand {
+            block: 10px;
+            font-size: 18px;
+        }
+    }
+    HorizontalLayout {
+        alignment: center;
+        if Auth.warnings.length > 0: Card {
+            H1 {
+                text: "Setup complete";
+            }
+            Small {
+                text: "Your password is set. Some system settings could not be applied:";
+            }
+            for w in Auth.warnings: WarnBox {
+                text: w;
+            }
+            Button {
+                text: "Continue";
+                primary: true;
+                stretch: true;
+                clicked => {
+                    Auth.finish();
+                }
+            }
+        }
+        if Auth.warnings.length == 0: Card {
+            if Auth.setup: VerticalLayout {
+                spacing: 20px;
+                H1 {
+                    text: "Welcome";
+                }
+                Small {
+                    text: Shell.kiosk ? "Set up this BlockHost server. The admin password protects this screen, the desktop app and the console." : "Set up this BlockHost server. The admin password protects the control panel and the desktop app.";
+                }
+                if Auth.needs-code: Field {
+                    label: "Setup code";
+                    hint: "Shown on the server's screen and in the daemon log.";
+                    TextField {
+                        text <=> Auth.code;
+                        placeholder: "XXXX-XXXX";
+                        mono: true;
+                    }
+                }
+                Field {
+                    label: "Server name";
+                    hint: "Lowercase letters, digits and dashes. Reachable as " + (Auth.hostname-input == "" ? "name" : Auth.hostname-input) + ".local on your network.";
+                    TextField {
+                        text <=> Auth.hostname-input;
+                    }
+                }
+                Field {
+                    label: "Timezone";
+                    Select {
+                        options: Auth.timezones;
+                        current-index <=> Auth.tz-index;
+                    }
+                }
+                Field {
+                    label: "Admin password";
+                    TextField {
+                        text <=> Auth.password;
+                        password: true;
+                    }
+                }
+                Field {
+                    label: "Confirm password";
+                    TextField {
+                        text <=> Auth.confirm;
+                        password: true;
+                        accepted => {
+                            Auth.submit();
+                        }
+                    }
+                }
+            }
+            if !Auth.setup: VerticalLayout {
+                spacing: 20px;
+                H1 {
+                    text: "Log in";
+                }
+                Text {
+                    text: Auth.host;
+                    font-family: Theme.mono;
+                    font-size: 13px;
+                    color: Theme.muted;
+                }
+                Field {
+                    label: "Admin password";
+                    pw := TextField {
+                        text <=> Auth.password;
+                        password: true;
+                        accepted => {
+                            Auth.submit();
+                        }
+                        init => {
+                            self.focus-input();
+                        }
+                    }
+                }
+            }
+            if Auth.error != "": ErrorBox {
+                text: Auth.error;
+            }
+            Button {
+                text: Auth.busy ? "Please wait..." : Auth.setup ? "Finish setup" : "Log in";
+                primary: true;
+                stretch: true;
+                enabled: !Auth.busy;
+                clicked => {
+                    Auth.submit();
+                }
+            }
+            if !Shell.kiosk: HorizontalLayout {
+                alignment: center;
+                LinkText {
+                    text: "Connect to a different server";
+                    mono: true;
+                    font-size: 12px;
+                    text-color: Theme.muted;
+                    clicked => {
+                        Shell.switch-server();
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component WifiList inherits VerticalLayout {
+    spacing: 8px;
+    if Wifi.networks.length == 0 && !Wifi.scanning: Rectangle {
+        height: 64px;
+        border-width: 2px;
+        border-color: Theme.border;
+        Text {
+            text: "No Wi-Fi networks found.";
+            color: Theme.muted;
+            font-size: 13px;
+        }
+    }
+    if Wifi.networks.length == 0 && Wifi.scanning: Rectangle {
+        height: 64px;
+        border-width: 2px;
+        border-color: Theme.border;
+        Text {
+            text: "Scanning...";
+            font-family: Theme.mono;
+            color: Theme.muted;
+            font-size: 12px;
+        }
+    }
+    for n in Wifi.networks: Rectangle {
+        height: 48px;
+        border-width: 2px;
+        border-color: n.connected ? Theme.accent : ta.has-hover ? Theme.border-strong : Theme.border;
+        background: n.connected ? Theme.surface-2 : transparent;
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 12px;
+            HorizontalLayout {
+                spacing: 2px;
+                alignment: center;
+                width: 22px;
+                for b in 4: Rectangle {
+                    width: 4px;
+                    height: 4px + b * 4px;
+                    y: parent.height / 2 + 8px - self.height;
+                    background: n.signal > b * 25 ? Theme.text : Theme.border-strong;
+                }
+            }
+            Text {
+                text: n.ssid;
+                font-size: 14px;
+                font-weight: n.connected ? 600 : 400;
+                color: Theme.text;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: n.connected ? "CONNECTED" : n.saved ? "SAVED" : "";
+                font-family: Theme.mono;
+                font-weight: 700;
+                font-size: 11px;
+                letter-spacing: 0.66px;
+                color: n.connected ? Theme.accent : Theme.muted;
+                vertical-alignment: center;
+            }
+            Text {
+                text: n.sec-label;
+                font-family: Theme.mono;
+                font-size: 12px;
+                color: Theme.muted;
+                vertical-alignment: center;
+                width: 56px;
+                horizontal-alignment: right;
+            }
+        }
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                Wifi.choose(n);
+            }
+        }
+    }
+}
+
+export component WifiScreen inherits Centered {
+    HorizontalLayout {
+        alignment: center;
+        Brand {
+            block: 10px;
+            font-size: 18px;
+        }
+    }
+    HorizontalLayout {
+        alignment: center;
+        Card {
+            card-width: 520px;
+            H1 {
+                text: "No network";
+            }
+            Small {
+                text: Wifi.available ? "This server is not connected to a network. Plug in a network cable, or choose a Wi-Fi network." : "This server is not connected to a network and has no Wi-Fi adapter. Plug in a network cable.";
+            }
+            if Wifi.available: VerticalLayout {
+                spacing: 16px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    H2 {
+                        text: "WI-FI NETWORKS";
+                        horizontal-stretch: 1;
+                    }
+                    Button {
+                        text: Wifi.scanning ? "Scanning..." : "Scan again";
+                        small: true;
+                        enabled: !Wifi.scanning && !Wifi.connecting;
+                        clicked => {
+                            Wifi.scan();
+                        }
+                    }
+                }
+                WifiList { }
+                HorizontalLayout {
+                    LinkText {
+                        text: "Hidden network...";
+                        mono: true;
+                        font-size: 12px;
+                        text-color: Theme.muted;
+                        clicked => {
+                            Wifi.choose-hidden();
+                        }
+                    }
+                }
+            }
+            if Wifi.error != "": ErrorBox {
+                text: Wifi.error;
+            }
+            if Wifi.ok-text != "": OkText {
+                text: Wifi.ok-text;
+            }
+            HorizontalLayout {
+                alignment: end;
+                Button {
+                    text: "Continue without network";
+                    ghost: true;
+                    clicked => {
+                        Wifi.skip();
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component ConnectScreen inherits Centered {
+    HorizontalLayout {
+        alignment: center;
+        Brand {
+            block: 10px;
+            font-size: 18px;
+        }
+    }
+    HorizontalLayout {
+        alignment: center;
+        if Connect.step == "list": Card {
+            card-width: 560px;
+            H1 {
+                text: "Connect to a server";
+            }
+            Small {
+                text: "BlockHost servers on your network show up here. You can also type the address shown on the server's screen.";
+            }
+            HorizontalLayout {
+                spacing: 12px;
+                H2 {
+                    text: "SERVERS";
+                    horizontal-stretch: 1;
+                }
+                Button {
+                    text: Connect.scanning ? "Searching..." : "Search again";
+                    small: true;
+                    enabled: !Connect.scanning;
+                    clicked => {
+                        Connect.rescan();
+                    }
+                }
+            }
+            if Connect.hosts.length == 0: Rectangle {
+                height: 72px;
+                border-width: 2px;
+                border-color: Theme.border;
+                Text {
+                    text: Connect.scanning ? "Searching your network..." : "No servers found yet.";
+                    font-family: Theme.mono;
+                    font-size: 12px;
+                    color: Theme.muted;
+                }
+            }
+            for h in Connect.hosts: Rectangle {
+                height: 60px;
+                border-width: 2px;
+                border-color: hta.has-hover ? Theme.border-strong : Theme.border;
+                hta := TouchArea {
+                    mouse-cursor: pointer;
+                    enabled: !Connect.busy;
+                    clicked => {
+                        Connect.connect-host(h.id);
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 12px;
+                    spacing: 12px;
+                    Rectangle {
+                        width: 12px;
+                        height: 12px;
+                        y: (parent.height - 12px) / 2;
+                        background: h.found ? Theme.accent : transparent;
+                        border-width: 2px;
+                        border-color: h.found ? Theme.accent : Theme.muted;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: h.name;
+                            font-size: 15px;
+                            font-weight: 600;
+                            color: Theme.text;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: h.address + (h.detail == "" ? "" : "  ·  " + h.detail);
+                            font-family: Theme.mono;
+                            font-size: 12px;
+                            color: Theme.muted;
+                            overflow: elide;
+                        }
+                    }
+                    if h.saved: VerticalLayout {
+                        alignment: center;
+                        Button {
+                            text: "Forget";
+                            tiny: true;
+                            ghost: true;
+                            danger: true;
+                            clicked => {
+                                Connect.forget-host(h.id);
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            text: "Connect";
+                            small: true;
+                            enabled: !Connect.busy;
+                            clicked => {
+                                Connect.connect-host(h.id);
+                            }
+                        }
+                    }
+                }
+            }
+            Field {
+                label: "Address";
+                HorizontalLayout {
+                    spacing: 8px;
+                    TextField {
+                        text <=> Connect.address;
+                        placeholder: "192.168.1.20 or blockhost.local";
+                        mono: true;
+                        accepted => {
+                            Connect.connect-address();
+                        }
+                    }
+                    Button {
+                        text: Connect.busy ? "Connecting..." : "Connect";
+                        primary: true;
+                        enabled: !Connect.busy && Connect.address != "";
+                        clicked => {
+                            Connect.connect-address();
+                        }
+                    }
+                }
+            }
+            if Connect.error != "": ErrorBox {
+                text: Connect.error;
+            }
+        }
+        if Connect.step == "pin": Card {
+            card-width: 520px;
+            H1 {
+                text: Connect.pin-changed ? "Certificate changed" : "Trust this server?";
+            }
+            if Connect.pin-changed: ErrorBox {
+                text: "The server's certificate is different from the one saved when you first connected. If you did not reinstall the server, someone may be intercepting the connection.";
+            }
+            Small {
+                text: Connect.pin-setup ? "Compare this fingerprint with the one in the daemon log, or trust it if this is the server you just installed." : "Compare this fingerprint with the one in Settings > About on the server's screen.";
+            }
+            VerticalLayout {
+                spacing: 8px;
+                FieldLabel {
+                    text: "SERVER";
+                }
+                Text {
+                    text: Connect.pin-name + "  ·  " + Connect.pin-address;
+                    font-family: Theme.mono;
+                    font-size: 13px;
+                    color: Theme.text;
+                    wrap: char-wrap;
+                }
+            }
+            VerticalLayout {
+                spacing: 8px;
+                FieldLabel {
+                    text: "CERTIFICATE SHA-256";
+                }
+                Text {
+                    text: Connect.pin-fingerprint;
+                    font-family: Theme.mono;
+                    font-size: 12px;
+                    color: Theme.text;
+                    wrap: char-wrap;
+                }
+            }
+            HorizontalLayout {
+                spacing: 16px;
+                alignment: end;
+                Button {
+                    text: "Cancel";
+                    ghost: true;
+                    clicked => {
+                        Connect.cancel();
+                    }
+                }
+                Button {
+                    text: "Trust and connect";
+                    primary: !Connect.pin-changed;
+                    danger: Connect.pin-changed;
+                    clicked => {
+                        Connect.trust();
+                    }
+                }
+            }
+        }
+    }
+}

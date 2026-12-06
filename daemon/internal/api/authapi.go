@@ -128,7 +128,7 @@ func (a *API) setup(w http.ResponseWriter, r *http.Request) {
 		warnings = append(warnings, "Console password not set: "+err.Error())
 	}
 	os.Remove(filepath.Join(a.DataDir, "setup-code"))
-	system.WriteIssue("")
+	system.WriteIssue("", a.BrowserEnabled())
 	a.Auth.Succeeded(clientIP(r))
 	if err := a.startSession(w, r); err != nil {
 		writeErr(w, err)

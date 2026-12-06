@@ -1,0 +1,650 @@
+import { Theme, H3, Small, Body, FieldLabel } from "theme.slint";
+import { Util, Button, TextField, Field, Checkbox, Modal, ModalBody, ModalFooter, Scroller, Brand, ErrorBox, LinkText } from "widgets.slint";
+import { JobLog } from "views.slint";
+import { Shell, Auth, Connect, Wifi, Dash, NewSrv, Srv, Files, Backups, SrvSet, Term, Sys } from "state.slint";
+import { BootScreen, AuthScreen, WifiScreen, ConnectScreen } from "auth.slint";
+import { DashboardPage } from "dashboard.slint";
+import { NewServerPage } from "newserver.slint";
+import { ServerPage } from "server.slint";
+import { TerminalPage } from "terminal.slint";
+import { SettingsPage } from "settings.slint";
+
+export { Theme, Util, Shell, Auth, Connect, Wifi, Dash, NewSrv, Srv, Files, Backups, SrvSet, Term, Sys }
+
+component NavLink inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    callback clicked();
+    width: nt.preferred-width + 16px;
+    height: 28px;
+    nt := Text {
+        text: root.text.to-uppercase();
+        font-family: Theme.mono;
+        font-weight: 700;
+        font-size: 12px;
+        letter-spacing: 0.72px;
+        color: root.active ? Theme.text : Theme.muted;
+    }
+    Rectangle {
+        y: parent.height - 2px;
+        height: 2px;
+        background: root.active ? Theme.accent : transparent;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component TopBar inherits Rectangle {
+    in property <bool> narrow;
+    height: 58px;
+    background: Theme.surface;
+    Rectangle {
+        y: parent.height - 2px;
+        height: 2px;
+        background: Theme.border;
+    }
+    HorizontalLayout {
+        height: 56px;
+        padding-left: root.narrow ? 16px : 24px;
+        padding-right: root.narrow ? 16px : 24px;
+        spacing: root.narrow ? 16px : 24px;
+        Rectangle {
+            width: br.preferred-width;
+            br := Brand { }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    Shell.navigate("dashboard");
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            VerticalLayout {
+                alignment: center;
+                NavLink {
+                    text: "Servers";
+                    active: Shell.page == "dashboard" || Shell.page == "new" || Shell.page == "server";
+                    clicked => {
+                        Shell.navigate("dashboard");
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                NavLink {
+                    text: "Terminal";
+                    active: Shell.page == "terminal";
+                    clicked => {
+                        Shell.navigate("terminal");
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                NavLink {
+                    text: "Settings";
+                    active: Shell.page == "settings";
+                    clicked => {
+                        Shell.navigate("settings");
+                    }
+                }
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+        HorizontalLayout {
+            spacing: 16px;
+            if Shell.offline: VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    background: Theme.danger;
+                    width: ot.preferred-width + 16px;
+                    height: ot.preferred-height + 8px;
+                    ot := Text {
+                        text: "DAEMON OFFLINE";
+                        font-family: Theme.mono;
+                        font-weight: 700;
+                        font-size: 12px;
+                        color: #ffffff;
+                    }
+                }
+            }
+            if !Shell.offline && !root.narrow: Text {
+                text: Shell.hostname;
+                font-family: Theme.mono;
+                font-size: 12px;
+                color: Theme.muted;
+                vertical-alignment: center;
+            }
+            if !Shell.kiosk: VerticalLayout {
+                alignment: center;
+                Button {
+                    text: "Switch";
+                    small: true;
+                    ghost: true;
+                    clicked => {
+                        Shell.switch-server();
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    text: Theme.dark ? "Light" : "Dark";
+                    small: true;
+                    ghost: true;
+                    clicked => {
+                        Shell.toggle-theme();
+                    }
+                }
+            }
+        }
+    }
+}
+
+component CodeEditor inherits Rectangle {
+    in-out property <string> text;
+    callback edited(string);
+    property <length> line-h: 19.5px;
+    background: Theme.bg;
+    border-width: 2px;
+    border-color: ti.has-focus ? Theme.accent : Theme.border-strong;
+    vertical-stretch: 1;
+    min-height: 300px;
+    fl := Flickable {
+        x: 12px;
+        y: 12px;
+        width: parent.width - 24px;
+        height: parent.height - 24px;
+        content-width: max(self.width, ti.preferred-width + 24px);
+        content-height: max(self.height, ti.preferred-height + 24px);
+        ti := TextInput {
+            width: max(fl.width, self.preferred-width + 24px);
+            height: max(fl.height, self.preferred-height + 24px);
+            single-line: false;
+            wrap: no-wrap;
+            font-family: Theme.mono;
+            font-size: 13px;
+            color: Theme.text;
+            selection-background-color: Theme.accent;
+            selection-foreground-color: Theme.accent-text;
+            text <=> root.text;
+            edited => {
+                root.edited(self.text);
+            }
+            cursor-position-changed(p) => {
+                if (p.y + fl.content-y < 0px) {
+                    fl.content-y = -p.y;
+                } else if (p.y + root.line-h + fl.content-y > fl.height) {
+                    fl.content-y = fl.height - p.y - root.line-h;
+                }
+                if (p.x + fl.content-x < 0px) {
+                    fl.content-x = -p.x;
+                } else if (p.x + 16px + fl.content-x > fl.width) {
+                    fl.content-x = fl.width - p.x - 16px;
+                }
+            }
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: Shell.connected-to == "" ? "BlockHost" : "BlockHost - " + Shell.connected-to;
+    background: Theme.bg;
+    default-font-family: Theme.body;
+    default-font-size: 14px;
+    preferred-width: 1280px;
+    preferred-height: 820px;
+    min-width: 720px;
+    min-height: 520px;
+    property <bool> narrow: self.width < 1000px;
+    forward-focus: keys;
+    keys := FocusScope {
+        capture-key-pressed(e) => {
+            Shell.activity();
+            return reject;
+        }
+        if Shell.screen == "boot": BootScreen { }
+        if Shell.screen == "connect": ConnectScreen { }
+        if Shell.screen == "auth": AuthScreen { }
+        if Shell.screen == "wifi": WifiScreen { }
+        if Shell.screen == "main": VerticalLayout {
+            TopBar {
+                narrow: root.narrow;
+            }
+            page := Scroller {
+                vertical-stretch: 1;
+                content-height: content.preferred-height;
+                content := HorizontalLayout {
+                    width: parent.width;
+                    alignment: center;
+                    padding: root.narrow ? 16px : 24px;
+                    VerticalLayout {
+                        width: min(1440px, page.inner-width - 2 * (root.narrow ? 16px : 24px));
+                        alignment: start;
+                        if Shell.page == "dashboard": DashboardPage {
+                            narrow: root.narrow;
+                        }
+                        if Shell.page == "new": NewServerPage {
+                            narrow: root.width < 640px;
+                        }
+                        if Shell.page == "server": ServerPage {
+                            narrow: root.narrow;
+                            view-height: root.height;
+                        }
+                        if Shell.page == "terminal": TerminalPage {
+                            view-height: root.height;
+                        }
+                        if Shell.page == "settings": SettingsPage {
+                            narrow: root.narrow;
+                        }
+                    }
+                }
+            }
+        }
+        if Srv.confirm-delete: Modal {
+            title: "Delete " + Srv.server.name;
+            close => {
+                Srv.confirm-delete = false;
+            }
+            ModalBody {
+                Body {
+                    text: "Permanently delete this server and all of its files, including the world? This cannot be undone.";
+                }
+                Checkbox {
+                    text: "Also delete its backups";
+                    checked: Srv.delete-backups;
+                    toggled(v) => {
+                        Srv.delete-backups = v;
+                    }
+                }
+                Small {
+                    font-size: 12px;
+                    text: Srv.delete-backups ? "The backups will be deleted too." : "Backups are kept in the backups folder in the BlockHost data directory.";
+                }
+            }
+            ModalFooter {
+                Button {
+                    text: "Cancel";
+                    clicked => {
+                        Srv.confirm-delete = false;
+                    }
+                }
+                Button {
+                    text: Srv.pending == "delete" ? "Deleting..." : Srv.delete-backups ? "Delete server and backups" : "Delete server";
+                    danger: true;
+                    enabled: Srv.pending != "delete";
+                    clicked => {
+                        Srv.delete-server(Srv.delete-backups);
+                    }
+                }
+            }
+        }
+        if Files.modal == "editor": Modal {
+            title: Files.editor-path;
+            wide: true;
+            close => {
+                Files.close-modal();
+            }
+            ModalBody {
+                CodeEditor {
+                    text: Files.editor-text;
+                    edited(t) => {
+                        Files.editor-edited(t);
+                    }
+                }
+                if Files.modal-error != "": ErrorBox {
+                    text: Files.modal-error;
+                }
+            }
+            ModalFooter {
+                Text {
+                    text: Files.editor-dirty ? "Unsaved changes" : "";
+                    font-size: 12px;
+                    color: Theme.muted;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                Button {
+                    text: "Close";
+                    clicked => {
+                        Files.close-modal();
+                    }
+                }
+                Button {
+                    text: Files.editor-saving ? "Saving..." : "Save";
+                    primary: true;
+                    enabled: !Files.editor-saving && Files.editor-dirty;
+                    clicked => {
+                        Files.save-editor();
+                    }
+                }
+            }
+        }
+        if Files.modal == "discard": Modal {
+            title: "Unsaved changes";
+            close => {
+                Files.modal = "editor";
+            }
+            ModalBody {
+                Body {
+                    text: "Discard unsaved changes?";
+                }
+            }
+            ModalFooter {
+                Button {
+                    text: "Keep editing";
+                    clicked => {
+                        Files.modal = "editor";
+                    }
+                }
+                Button {
+                    text: "Discard";
+                    danger: true;
+                    clicked => {
+                        Files.modal = "";
+                    }
+                }
+            }
+        }
+        if Files.modal == "rename" || Files.modal == "mkdir": Modal {
+            title: Files.modal == "rename" ? "Rename" : "New folder";
+            close => {
+                Files.close-modal();
+            }
+            ModalBody {
+                Field {
+                    label: Files.modal == "rename" ? "New name" : "Folder name";
+                    TextField {
+                        text <=> Files.modal-input;
+                        accepted => {
+                            Files.confirm();
+                        }
+                        init => {
+                            self.focus-input();
+                            self.select-all();
+                        }
+                    }
+                }
+                if Files.modal-error != "": ErrorBox {
+                    text: Files.modal-error;
+                }
+            }
+            ModalFooter {
+                Button {
+                    text: "Cancel";
+                    clicked => {
+                        Files.close-modal();
+                    }
+                }
+                Button {
+                    text: Files.modal == "rename" ? "Rename" : "Create";
+                    primary: true;
+                    enabled: Files.modal-input != "";
+                    clicked => {
+                        Files.confirm();
+                    }
+                }
+            }
+        }
+        if Files.modal == "delete": Modal {
+            title: "Delete";
+            close => {
+                Files.close-modal();
+            }
+            ModalBody {
+                Body {
+                    text: Files.modal-text;
+                }
+            }
+            ModalFooter {
+                Button {
+                    text: "Cancel";
+                    clicked => {
+                        Files.close-modal();
+                    }
+                }
+                Button {
+                    text: "Delete";
+                    danger: true;
+                    clicked => {
+                        Files.confirm();
+                    }
+                }
+            }
+        }
+        if Files.modal == "extract": Modal {
+            title: "Extract";
+            close => {
+                Files.close-modal();
+            }
+            ModalBody {
+                JobLog {
+                    title: Files.job-title;
+                    status: Files.job-status;
+                    log: Files.job-log;
+                }
+            }
+            ModalFooter {
+                Button {
+                    text: "Close";
+                    clicked => {
+                        Files.close-modal();
+                    }
+                }
+            }
+        }
+        if Backups.modal != "": Modal {
+            title: Backups.modal == "restore" ? "Restore backup" : "Delete backup";
+            close => {
+                Backups.modal = "";
+            }
+            ModalBody {
+                Body {
+                    text: Backups.modal == "restore" ? "Replace the current world with the backup from " + Backups.modal-label + "? Everything built since then will be lost. Consider making a backup first." : "Permanently delete the backup from " + Backups.modal-label + "?";
+                }
+            }
+            ModalFooter {
+                Button {
+                    text: "Cancel";
+                    clicked => {
+                        Backups.modal = "";
+                    }
+                }
+                Button {
+                    text: Backups.modal == "restore" ? "Restore" : "Delete";
+                    danger: true;
+                    clicked => {
+                        Backups.confirm();
+                    }
+                }
+            }
+        }
+        if Sys.modal == "samba": Modal {
+            title: "Turn on file sharing";
+            close => {
+                Sys.modal = "";
+            }
+            ModalBody {
+                Small {
+                    text: "Enter the admin password. It also becomes the password for the " + Sys.samba-user + " share login.";
+                    color: Theme.text;
+                }
+                Field {
+                    label: "Admin password";
+                    TextField {
+                        text <=> Sys.samba-password;
+                        password: true;
+                        accepted => {
+                            if (Sys.samba-password != "") {
+                                Sys.enable-samba();
+                            }
+                        }
+                        init => {
+                            self.focus-input();
+                        }
+                    }
+                }
+            }
+            ModalFooter {
+                Button {
+                    text: "Cancel";
+                    clicked => {
+                        Sys.modal = "";
+                    }
+                }
+                Button {
+                    text: "Turn on";
+                    primary: true;
+                    enabled: Sys.samba-password != "";
+                    clicked => {
+                        Sys.enable-samba();
+                    }
+                }
+            }
+        }
+        if Sys.modal == "reboot" || Sys.modal == "shutdown": Modal {
+            title: Sys.modal == "reboot" ? "Restart server" : "Shut down server";
+            close => {
+                Sys.modal = "";
+            }
+            ModalBody {
+                Small {
+                    color: Theme.text;
+                    text: Sys.modal == "reboot" ? "Restart the machine now?" : "Turn the machine off now? You will need physical access to turn it back on.";
+                }
+            }
+            ModalFooter {
+                Button {
+                    text: "Cancel";
+                    clicked => {
+                        Sys.modal = "";
+                    }
+                }
+                Button {
+                    text: Sys.modal == "reboot" ? "Restart" : "Shut down";
+                    danger: true;
+                    clicked => {
+                        Sys.power();
+                    }
+                }
+            }
+        }
+        if Sys.modal == "revoke": Modal {
+            title: "Remove device";
+            close => {
+                Sys.modal = "";
+            }
+            ModalBody {
+                Small {
+                    color: Theme.text;
+                    text: "Sign out " + Sys.modal-name + "? It will need the admin password to pair again.";
+                }
+            }
+            ModalFooter {
+                Button {
+                    text: "Cancel";
+                    clicked => {
+                        Sys.modal = "";
+                    }
+                }
+                Button {
+                    text: "Remove";
+                    danger: true;
+                    clicked => {
+                        Sys.revoke();
+                    }
+                }
+            }
+        }
+        if Wifi.prompt: Modal {
+            title: Wifi.hidden ? "Hidden network" : "Connect to " + Wifi.target;
+            close => {
+                if (!Wifi.connecting) {
+                    Wifi.prompt = false;
+                }
+            }
+            ModalBody {
+                if Wifi.hidden: Field {
+                    label: "Network name";
+                    TextField {
+                        text <=> Wifi.target;
+                        init => {
+                            self.focus-input();
+                        }
+                    }
+                }
+                Field {
+                    label: "Password";
+                    hint: Wifi.hidden ? "Leave empty for an open network." : "";
+                    pwf := TextField {
+                        text <=> Wifi.password;
+                        password: true;
+                        enabled: !Wifi.connecting;
+                        accepted => {
+                            Wifi.connect();
+                        }
+                        init => {
+                            if (!Wifi.hidden) {
+                                self.focus-input();
+                            }
+                        }
+                    }
+                }
+                if Wifi.error != "": ErrorBox {
+                    text: Wifi.error;
+                }
+            }
+            ModalFooter {
+                Button {
+                    text: "Cancel";
+                    enabled: !Wifi.connecting;
+                    clicked => {
+                        Wifi.prompt = false;
+                    }
+                }
+                Button {
+                    text: Wifi.connecting ? "Connecting..." : "Connect";
+                    primary: true;
+                    enabled: !Wifi.connecting && Wifi.target != "";
+                    clicked => {
+                        Wifi.connect();
+                    }
+                }
+            }
+        }
+        if Shell.toast != "": Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: parent.height - self.height - 24px;
+            width: tt.preferred-width + 32px;
+            height: tt.preferred-height + 20px;
+            background: Theme.surface;
+            border-width: 2px;
+            border-color: Theme.border-strong;
+            tt := Text {
+                text: Shell.toast;
+                font-family: Theme.mono;
+                font-size: 12px;
+                color: Theme.text;
+            }
+        }
+        if Shell.idle: Rectangle {
+            background: #000000;
+            TouchArea {
+                clicked => {
+                    Shell.activity();
+                }
+                moved => {
+                    Shell.activity();
+                }
+            }
+        }
+    }
+}

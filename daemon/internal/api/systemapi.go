@@ -34,6 +34,7 @@ func (a *API) systemSettings(w http.ResponseWriter, r *http.Request) {
 		"version":        a.Version,
 		"dataDir":        a.DataDir,
 		"display":        system.DisplayMode(),
+		"browser":        a.BrowserEnabled(),
 		"serverMode":     a.Servers.Mode(),
 	})
 }

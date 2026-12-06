@@ -1,0 +1,100 @@
+import "../fonts/Inter-Regular.ttf";
+import "../fonts/Inter-Medium.ttf";
+import "../fonts/Inter-SemiBold.ttf";
+import "../fonts/Inter-Bold.ttf";
+import "../fonts/JetBrainsMono-Regular.ttf";
+import "../fonts/JetBrainsMono-Bold.ttf";
+
+export global Theme {
+    in-out property <bool> dark: true;
+    out property <color> bg: dark ? #121212 : #f2f2f0;
+    out property <color> surface: dark ? #1c1c1c : #ffffff;
+    out property <color> surface-2: dark ? #242424 : #f7f7f5;
+    out property <color> border: dark ? #2e2e2e : #d0d0cc;
+    out property <color> border-strong: dark ? #444444 : #a8a8a3;
+    out property <color> text: dark ? #e6e6e6 : #1a1a1a;
+    out property <color> muted: dark ? #8a8a8a : #6b6b67;
+    out property <color> accent: #5fae3e;
+    out property <color> accent-text: #0e1a09;
+    out property <color> danger: #c8423b;
+    out property <color> warn: #d9a62e;
+    out property <color> series-1: dark ? #5fae3e : #4e9a2f;
+    out property <color> series-2: dark ? #4a90d9 : #2f6fb8;
+    out property <color> terminal-bg: dark ? #0d0d0d : #fbfbfa;
+    out property <color> backdrop: #00000099;
+    out property <string> mono: "JetBrains Mono";
+    out property <string> body: "Inter";
+    out property <length> cell-w: 7.8px;
+    out property <length> cell-h: 16px;
+}
+
+export component H1 inherits Text {
+    font-family: Theme.mono;
+    font-weight: 700;
+    font-size: 24px;
+    letter-spacing: -0.24px;
+    color: Theme.text;
+    overflow: elide;
+    vertical-alignment: center;
+    min-height: 32px;
+}
+
+export component H2 inherits Text {
+    font-family: Theme.mono;
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 1.04px;
+    color: Theme.muted;
+    min-height: 16px;
+    vertical-alignment: center;
+}
+
+export component H3 inherits Text {
+    font-family: Theme.mono;
+    font-weight: 700;
+    font-size: 15px;
+    color: Theme.text;
+    overflow: elide;
+}
+
+export component FieldLabel inherits Text {
+    font-family: Theme.mono;
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 0.72px;
+    color: Theme.muted;
+}
+
+export component Key inherits Text {
+    font-family: Theme.mono;
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 0.88px;
+    color: Theme.muted;
+}
+
+export component Body inherits Text {
+    font-family: Theme.body;
+    font-size: 14px;
+    color: Theme.text;
+    wrap: word-wrap;
+}
+
+export component Small inherits Text {
+    font-family: Theme.body;
+    font-size: 13px;
+    color: Theme.muted;
+    wrap: word-wrap;
+}
+
+export component Mono inherits Text {
+    font-family: Theme.mono;
+    font-size: 12px;
+    color: Theme.muted;
+}
+
+export component Num inherits Text {
+    font-family: Theme.mono;
+    font-size: 13px;
+    color: Theme.text;
+}

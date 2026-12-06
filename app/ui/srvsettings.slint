@@ -1,0 +1,415 @@
+import { Theme, H2, FieldLabel, Small } from "theme.slint";
+import { Button, Panel, ErrorBox, WarnBox, OkText, Toggle, Field, Select, TextField, Slider, LinkText } from "widgets.slint";
+import { JobLog } from "views.slint";
+import { Section } from "backups.slint";
+import { SrvSet, Srv, PropField, PlayerItem, FieldRow } from "state.slint";
+
+component PropInput inherits VerticalLayout {
+    in property <PropField> f;
+    horizontal-stretch: 1;
+    preferred-width: 1px;
+    min-width: 0px;
+    if root.f.kind == "bool": HorizontalLayout {
+        min-height: 40px;
+        spacing: 12px;
+        Text {
+            text: root.f.label;
+            font-size: 13px;
+            color: Theme.text;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            wrap: word-wrap;
+        }
+        VerticalLayout {
+            alignment: center;
+            Toggle {
+                checked: root.f.value == "true";
+                label: root.f.label;
+                toggled(v) => {
+                    SrvSet.set-field(root.f.key, v ? "true" : "false");
+                }
+            }
+        }
+    }
+    if root.f.kind == "select": Field {
+        label: root.f.label;
+        Select {
+            options: root.f.options;
+            current-index: root.f.index;
+            selected(i) => {
+                SrvSet.set-field(root.f.key, root.f.options[i]);
+            }
+        }
+    }
+    if root.f.kind == "text" || root.f.kind == "number": Field {
+        label: root.f.label;
+        TextField {
+            text: root.f.value;
+            kind: root.f.kind == "number" ? InputType.number : InputType.text;
+            edited(v) => {
+                SrvSet.set-field(root.f.key, v);
+            }
+        }
+    }
+}
+
+component General inherits Section {
+    H2 {
+        text: "GENERAL";
+    }
+    Field {
+        label: "Name";
+        TextField {
+            text <=> SrvSet.name;
+            edited => {
+                SrvSet.general-edited();
+            }
+        }
+    }
+    VerticalLayout {
+        spacing: 8px;
+        HorizontalLayout {
+            FieldLabel {
+                text: "MEMORY";
+                horizontal-stretch: 1;
+                vertical-alignment: bottom;
+            }
+            Text {
+                text: SrvSet.ram-text;
+                font-family: Theme.mono;
+                font-weight: 700;
+                font-size: 18px;
+                color: Theme.text;
+            }
+        }
+        Slider {
+            value <=> SrvSet.ram;
+            minimum: 512;
+            maximum: SrvSet.max-ram;
+            step: 256;
+            changed => {
+                SrvSet.general-edited();
+            }
+        }
+        if SrvSet.warn-text != "": WarnBox {
+            text: SrvSet.warn-text;
+        }
+    }
+    Field {
+        label: "Port";
+        hint: Srv.server.stopped ? "" : "Stop the server to change its port.";
+        TextField {
+            text <=> SrvSet.port;
+            kind: InputType.number;
+            enabled: Srv.server.stopped;
+            edited => {
+                SrvSet.general-edited();
+            }
+        }
+    }
+    if SrvSet.general-error != "": ErrorBox {
+        text: SrvSet.general-error;
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        alignment: end;
+        if SrvSet.general-saved && !SrvSet.general-dirty: OkText {
+            text: "Saved. Memory changes apply on the next start.";
+        }
+        Button {
+            text: "Save";
+            primary: true;
+            enabled: SrvSet.general-dirty;
+            clicked => {
+                SrvSet.save-general();
+            }
+        }
+    }
+}
+
+component GameSettings inherits Section {
+    in property <bool> narrow;
+    HorizontalLayout {
+        H2 {
+            text: "GAME SETTINGS";
+            horizontal-stretch: 1;
+        }
+        Text {
+            text: "server.properties";
+            font-size: 13px;
+            color: Theme.muted;
+        }
+    }
+    if root.narrow: VerticalLayout {
+        spacing: 16px;
+        for f in SrvSet.fields: PropInput {
+            f: f;
+        }
+    }
+    if !root.narrow: VerticalLayout {
+        spacing: 16px;
+        for row in SrvSet.field-rows: HorizontalLayout {
+            spacing: 24px;
+            PropInput {
+                f: row.a;
+            }
+            if row.has-b: PropInput {
+                f: row.b;
+            }
+        }
+    }
+    HorizontalLayout {
+        Button {
+            text: (SrvSet.show-all ? "Hide" : "Show") + " all properties (" + SrvSet.others.length + " more)";
+            small: true;
+            ghost: true;
+            clicked => {
+                SrvSet.show-all = !SrvSet.show-all;
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+    }
+    if SrvSet.show-all: VerticalLayout {
+        for p in SrvSet.others: Rectangle {
+            height: 45px;
+            background: pta.has-hover ? Theme.surface-2 : transparent;
+            pta := TouchArea { }
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 12px;
+                Text {
+                    text: p.key;
+                    font-family: Theme.mono;
+                    font-size: 12px;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    width: parent.width * 0.4;
+                    overflow: elide;
+                }
+                if p.managed: Text {
+                    text: p.shown + " · managed by BlockHost";
+                    font-family: Theme.mono;
+                    font-size: 13px;
+                    color: Theme.muted;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                if !p.managed: VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    TextField {
+                        compact: true;
+                        text: p.value;
+                        edited(v) => {
+                            SrvSet.set-field(p.key, v);
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.border;
+            }
+        }
+    }
+    if SrvSet.props-error != "": ErrorBox {
+        text: SrvSet.props-error;
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        alignment: end;
+        if SrvSet.props-saved && SrvSet.changed-count == 0: OkText {
+            text: "Saved. Restart the server to apply.";
+        }
+        if SrvSet.changed-count > 0: Text {
+            text: SrvSet.changed-count + " unsaved change" + (SrvSet.changed-count == 1 ? "" : "s");
+            font-size: 13px;
+            color: Theme.muted;
+            vertical-alignment: center;
+        }
+        Button {
+            text: "Reset";
+            ghost: true;
+            enabled: SrvSet.changed-count > 0;
+            clicked => {
+                SrvSet.reset-props();
+            }
+        }
+        Button {
+            text: "Save";
+            primary: true;
+            enabled: SrvSet.changed-count > 0;
+            clicked => {
+                SrvSet.save-props();
+            }
+        }
+    }
+}
+
+component PlayerList inherits Section {
+    in property <string> title;
+    in property <string> list-id;
+    in property <[PlayerItem]> items;
+    in-out property <string> input;
+    H2 {
+        text: root.title;
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        TextField {
+            compact: true;
+            text <=> root.input;
+            placeholder: "Player name";
+            accepted => {
+                if (root.input != "") {
+                    SrvSet.add-player(root.list-id, root.input);
+                }
+            }
+        }
+        Button {
+            text: "Add";
+            small: true;
+            enabled: !SrvSet.list-busy;
+            clicked => {
+                if (root.input != "") {
+                    SrvSet.add-player(root.list-id, root.input);
+                }
+            }
+        }
+    }
+    if root.items.length == 0: Small {
+        text: "Nobody yet.";
+    }
+    VerticalLayout {
+        spacing: 4px;
+        for p in root.items: HorizontalLayout {
+            spacing: 10px;
+            height: 26px;
+            Rectangle {
+                width: 8px;
+                height: 8px;
+                y: (parent.height - 8px) / 2;
+                background: Theme.accent;
+            }
+            Text {
+                text: p.name;
+                font-family: Theme.mono;
+                font-size: 13px;
+                color: Theme.text;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Rectangle {
+                width: rb.preferred-width;
+                rb := Button {
+                    text: "Remove";
+                    tiny: true;
+                    ghost: true;
+                    danger: true;
+                    height: 26px;
+                    enabled: !SrvSet.list-busy;
+                    clicked => {
+                        SrvSet.remove-player(root.list-id, p.name);
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Pregen inherits Section {
+    H2 {
+        text: "PRE-GENERATE WORLD";
+    }
+    Small {
+        text: "Generates chunks ahead of time with the Chunky plugin so exploring causes less lag. BlockHost installs Chunky and starts the server if needed.";
+    }
+    Field {
+        label: "Radius around spawn";
+        Select {
+            options: ["500 blocks", "1000 blocks", "2000 blocks", "3000 blocks", "5000 blocks"];
+            current-index <=> SrvSet.radius-index;
+        }
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        alignment: start;
+        Button {
+            text: "Pre-generate";
+            primary: true;
+            enabled: Srv.server.task == "" && Srv.server.state != "installing";
+            clicked => {
+                SrvSet.pregen();
+            }
+        }
+        Button {
+            text: "Cancel";
+            enabled: Srv.server.state == "running";
+            clicked => {
+                SrvSet.cancel-pregen();
+            }
+        }
+    }
+    if SrvSet.pregen-error != "": ErrorBox {
+        text: SrvSet.pregen-error;
+    }
+    if SrvSet.has-job: JobLog {
+        title: SrvSet.job-title;
+        status: SrvSet.job-status;
+        log: SrvSet.job-log;
+    }
+}
+
+component SideCol inherits VerticalLayout {
+    spacing: 16px;
+    alignment: start;
+    PlayerList {
+        title: "WHITELIST";
+        list-id: "whitelist";
+        items: SrvSet.whitelist;
+        input <=> SrvSet.new-wl;
+    }
+    PlayerList {
+        title: "OPERATORS";
+        list-id: "ops";
+        items: SrvSet.ops;
+        input <=> SrvSet.new-op;
+    }
+    if SrvSet.list-error != "": ErrorBox {
+        text: SrvSet.list-error;
+    }
+    if Srv.server.is-paper: Pregen { }
+}
+
+export component ServerSettingsTab inherits VerticalLayout {
+    in property <bool> narrow;
+    alignment: start;
+    if !root.narrow: HorizontalLayout {
+        spacing: 16px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 16px;
+            alignment: start;
+            General { }
+            GameSettings {
+                narrow: false;
+            }
+        }
+        SideCol {
+            width: 360px;
+        }
+    }
+    if root.narrow: VerticalLayout {
+        spacing: 16px;
+        General { }
+        GameSettings {
+            narrow: true;
+        }
+        SideCol { }
+    }
+}
