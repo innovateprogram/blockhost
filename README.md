@@ -67,7 +67,7 @@ $vbox = "$env:ProgramFiles\Oracle\VirtualBox\VBoxManage.exe"
 & $vbox modifyvm BlockHost --memory 4096 --cpus 2 --graphicscontroller vmsvga --vram 32 --nic1 nat --boot1 disk --boot2 dvd
 & $vbox modifyvm BlockHost --natpf1 "web,tcp,,8080,,80" --natpf1 "https,tcp,,8443,,443" --natpf1 "minecraft,tcp,,25565,,25565" --natpf1 "ssh,tcp,,2222,,22"
 & $vbox createmedium disk --filename "$env:USERPROFILE\VirtualBox VMs\BlockHost\BlockHost.vdi" --size 20480
-& $vbox storagectl BlockHost --name SATA --add sata --controller IntelAhci
+& $vbox storagectl BlockHost --name SATA --add sata --controller IntelAhci --hostiocache on
 & $vbox storageattach BlockHost --storagectl SATA --port 0 --device 0 --type hdd --medium "$env:USERPROFILE\VirtualBox VMs\BlockHost\BlockHost.vdi"
 & $vbox storageattach BlockHost --storagectl SATA --port 1 --device 0 --type dvddrive --medium $iso
 & $vbox startvm BlockHost
@@ -76,6 +76,8 @@ $vbox = "$env:ProgramFiles\Oracle\VirtualBox\VBoxManage.exe"
 The VM boots the installer. Pick the disk ("Erase disk"), choose With screen or Headless, install and restart. The disk boots first from then on, so the ISO can stay attached. After the restart the VM's screen shows the setup code. Open `http://localhost:8080` on Windows (forwarded to the VM's port 80) and enter the code with your server name, timezone and password. Minecraft connects to `localhost:25565`, and `ssh -p 2222 blockhost@localhost` works once SSH is turned on in Settings.
 
 For UEFI instead of BIOS, add `--firmware efi` to the first `modifyvm`. Secure Boot must be off.
+
+`--hostiocache on` matters when WSL2 or Hyper-V is enabled: VirtualBox then runs on the Windows hypervisor, and without it the VM can freeze for minutes on disk flushes (the installer stalls at "Install packages").
 
 If Windows itself has 8 GB of RAM or less, use `--memory 2560` and stop WSL first (`wsl --shutdown`), otherwise the VM can stall while the host swaps. If `make dev-daemon` is running in WSL it already holds port 8080, so pick other host ports in `--natpf1`.
 

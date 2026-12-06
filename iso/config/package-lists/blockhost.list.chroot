@@ -18,6 +18,7 @@ samba
 avahi-daemon
 libnss-mdns
 sudo
+nftables
 less
 nano
 htop

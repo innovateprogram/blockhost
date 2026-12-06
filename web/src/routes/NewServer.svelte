@@ -25,13 +25,15 @@
   let error = $state("");
 
   const maxRAM = $derived(Math.max(1024, Math.floor((memTotalMB - 1024) / 256) * 256));
+  const safeRAM = $derived(Math.max(0, memTotalMB - 2048));
+  const ramWarn = $derived(ramMB > safeRAM);
   const shown = $derived(versions.filter((v) => showUnstable || v.stable));
 
   onMount(async () => {
     try {
       const sys = await api.system();
       memTotalMB = Math.floor(sys.memTotal / (1024 * 1024));
-      ramMB = Math.min(ramMB, maxRAM);
+      ramMB = Math.min(ramMB, maxRAM, Math.max(512, Math.floor(safeRAM / 256) * 256));
     } catch {}
     const used = new Set(app.servers.map((s) => s.port));
     while (used.has(port)) port++;
@@ -135,6 +137,7 @@
         <span>512 MB</span>
         <span>{mb(maxRAM)} max ({mb(memTotalMB)} installed)</span>
       </div>
+      {#if ramWarn}<div class="warn-box">{mb(ramMB)} is more than total RAM minus 2 GB ({mb(safeRAM)}). The system and other servers may run out of memory.</div>{/if}
     </div>
 
     <label class="field port">

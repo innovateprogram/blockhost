@@ -427,3 +427,36 @@ func (m *Manager) PlayerListChange(ctx context.Context, id, list, name string, a
 	}
 	return in.readList(list)
 }
+
+var errWorld = errors.New("World folder is missing or not a folder")
+
+func (in *Instance) worldPath() string {
+	return filepath.Join(in.dir, filepath.Clean("/" + in.property("level-name", "world"))[1:])
+}
+
+func (in *Instance) worldIsDir() bool {
+	fi, err := os.Stat(in.worldPath())
+	return err == nil && fi.IsDir()
+}
+
+func (in *Instance) checkWorld() error {
+	base := in.worldPath()
+	for _, p := range []string{base, base + "_nether", base + "_the_end"} {
+		fi, err := os.Stat(p)
+		if err == nil && !fi.IsDir() {
+			return errWorld
+		}
+		if err != nil && !os.IsNotExist(err) {
+			return errWorld
+		}
+	}
+	return nil
+}
+
+func (m *Manager) ramWarning(ramMB int) string {
+	total := int(m.totalMem / (1 << 20))
+	if total == 0 || ramMB <= total-2048 {
+		return ""
+	}
+	return fmt.Sprintf("%d MB is more than total RAM minus 2 GB (%d MB). The system may run out of memory.", ramMB, max(total-2048, 0))
+}

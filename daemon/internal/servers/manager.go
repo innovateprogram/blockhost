@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"log"
 	"net"
 	"os"
 	"path/filepath"
@@ -43,6 +44,8 @@ type Manager struct {
 	active    func() bool
 	launcher  launcher
 
+	fwMu      sync.Mutex
+	portMu    sync.Mutex
 	mu        sync.RWMutex
 	instances map[string]*Instance
 }
@@ -89,6 +92,9 @@ func NewManager(ctx context.Context, dataDir string, st *store.Store, jm *java.M
 			m.reattach(in)
 		}
 		m.instances[cfg.ID] = in
+	}
+	if err := m.syncFirewall(); err != nil {
+		log.Printf("%s", err)
 	}
 	return m, nil
 }
@@ -166,6 +172,46 @@ func portFree(port int) bool {
 	return true
 }
 
+func freeRconPort(used map[int]bool, gamePort int) int {
+	for p := 25575; p < 65535; p++ {
+		if p != gamePort && !used[p] && portFree(p) {
+			return p
+		}
+	}
+	return 0
+}
+
+func (m *Manager) ensureRconPort(in *Instance) error {
+	m.portMu.Lock()
+	defer m.portMu.Unlock()
+	used := map[int]bool{}
+	for _, o := range m.all() {
+		if o == in {
+			continue
+		}
+		oc := o.Config()
+		used[oc.Port] = true
+		used[oc.RconPort] = true
+	}
+	cfg := in.Config()
+	old := cfg.RconPort
+	if old < 1024 || old == cfg.Port || used[old] || !portFree(old) {
+		p := freeRconPort(used, cfg.Port)
+		if p == 0 {
+			return conflict("no free port for RCON")
+		}
+		in.mu.Lock()
+		in.cfg.RconPort = p
+		cfg = in.cfg
+		in.mu.Unlock()
+		if err := m.store.SaveServer(cfg); err != nil {
+			return err
+		}
+		in.logf("RCON port %d is taken, using %d instead", old, p)
+	}
+	return m.syncFirewall()
+}
+
 func (m *Manager) usedPorts() map[int]bool {
 	used := map[int]bool{}
 	for _, in := range m.all() {
@@ -197,6 +243,8 @@ func (m *Manager) Create(req CreateRequest) (View, error) {
 	if req.Port < 1024 || req.Port > 65535 {
 		return View{}, badRequest("port must be between 1024 and 65535")
 	}
+	m.portMu.Lock()
+	defer m.portMu.Unlock()
 	used := m.usedPorts()
 	if used[req.Port] {
 		return View{}, conflict("port %d is already used by another server", req.Port)
@@ -204,13 +252,7 @@ func (m *Manager) Create(req CreateRequest) (View, error) {
 	if !portFree(req.Port) {
 		return View{}, conflict("port %d is in use by another program", req.Port)
 	}
-	rconPort := 0
-	for p := 25575; p < 65535; p++ {
-		if p != req.Port && !used[p] && portFree(p) {
-			rconPort = p
-			break
-		}
-	}
+	rconPort := freeRconPort(used, req.Port)
 	if rconPort == 0 {
 		return View{}, conflict("no free port for RCON")
 	}
@@ -236,6 +278,9 @@ func (m *Manager) Create(req CreateRequest) (View, error) {
 	m.mu.Lock()
 	m.instances[cfg.ID] = in
 	m.mu.Unlock()
+	if err := m.syncFirewall(); err != nil {
+		log.Printf("%s", err)
+	}
 	go m.install(in)
 	return in.View(), nil
 }
@@ -347,6 +392,10 @@ func (m *Manager) startLocked(in *Instance) error {
 	if in.task == "restore" {
 		return conflict("a backup is being restored")
 	}
+	if err := in.checkWorld(); err != nil {
+		in.lastError = err.Error()
+		return badRequest("%s", err)
+	}
 	in.stopReq = false
 	in.lastError = ""
 	in.gen++
@@ -451,6 +500,9 @@ func (m *Manager) Delete(id string, deleteBackups bool) error {
 	m.mu.Unlock()
 	if err := m.store.DeleteServer(id); err != nil {
 		return err
+	}
+	if err := m.syncFirewall(); err != nil {
+		log.Printf("%s", err)
 	}
 	if deleteBackups {
 		os.RemoveAll(m.backupDir(id))

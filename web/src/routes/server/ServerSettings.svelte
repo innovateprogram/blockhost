@@ -58,6 +58,8 @@
 
   const changed = $derived(Object.keys(values).filter((k) => values[k] !== original[k]));
   const maxRAM = $derived(Math.max(1024, Math.floor((memTotalMB - 1024) / 256) * 256));
+  const safeRAM = $derived(Math.max(0, memTotalMB - 2048));
+  const ramWarn = $derived(ram > safeRAM);
   const stopped = $derived(server.state === "stopped" || server.state === "crashed" || server.state === "install_failed");
   const generalDirty = $derived(name !== server.name || ram !== server.ramMB || port !== server.port);
 
@@ -179,6 +181,7 @@
           <span class="num ram-val">{mb(ram)}</span>
         </div>
         <input type="range" min="512" max={maxRAM} step="256" bind:value={ram} aria-label="Memory in MB" />
+        {#if ramWarn}<div class="warn-box">{mb(ram)} is more than total RAM minus 2 GB ({mb(safeRAM)}). The system and other servers may run out of memory.</div>{/if}
       </div>
       <label class="field">
         <span>Port</span>

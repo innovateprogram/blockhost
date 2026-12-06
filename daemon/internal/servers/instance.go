@@ -43,14 +43,16 @@ type Instance struct {
 	console   *Console
 	gen       int
 
-	m         *Manager
-	link      *link
-	detached  bool
-	runnerPid int
-	exited    chan struct{}
-	stopReq   bool
-	startedAt time.Time
-	proc      *process.Process
+	m        *Manager
+	link     *link
+	detached bool
+
+	worldExisted bool
+	runnerPid    int
+	exited       chan struct{}
+	stopReq      bool
+	startedAt    time.Time
+	proc         *process.Process
 
 	cpu         float64
 	mem         uint64
@@ -158,7 +160,11 @@ func (m *Manager) launch(in *Instance, gen int) {
 	major := in.cfg.JavaMajor
 	in.mu.Unlock()
 
-	bin, err := m.java.Ensure(m.ctx, major, func(s string) { in.logf("%s", s) })
+	err := m.ensureRconPort(in)
+	var bin string
+	if err == nil {
+		bin, err = m.java.Ensure(m.ctx, major, func(s string) { in.logf("%s", s) })
+	}
 
 	in.mu.Lock()
 	if in.gen != gen || in.state != StateStarting || in.link != nil {
@@ -179,6 +185,15 @@ func (m *Manager) launch(in *Instance, gen int) {
 		fail(err)
 		in.mu.Unlock()
 		return
+	}
+	if err := in.checkWorld(); err != nil {
+		fail(err)
+		in.mu.Unlock()
+		return
+	}
+	in.worldExisted = in.worldIsDir()
+	if warn := m.ramWarning(in.cfg.RAMMB); warn != "" {
+		in.logf("Warning: %s", warn)
 	}
 	mem := strconv.Itoa(in.cfg.RAMMB) + "M"
 	args := []string{"-Xms" + mem, "-Xmx" + mem}
@@ -316,6 +331,9 @@ func (m *Manager) readLink(in *Instance, l *link, dec *json.Decoder) {
 		msg := fmt.Sprintf("Server exited unexpectedly (exit code %d)", code)
 		if !gotExit {
 			msg = "Server process ended unexpectedly"
+		}
+		if in.checkWorld() != nil || (in.worldExisted && !in.worldIsDir()) {
+			msg = errWorld.Error()
 		}
 		in.lastError = msg
 		in.logf("%s", msg)

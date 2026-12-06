@@ -21,7 +21,7 @@ echo LANG=C.UTF-8 > /etc/default/locale
 systemctl enable blockhostd.service blockhost-installer.service
 systemctl enable systemd-networkd.service systemd-resolved.service systemd-timesyncd.service avahi-daemon.service
 
-for unit in ssh.service ssh.socket smbd.service nmbd.service samba-ad-dc.service; do
+for unit in nftables.service ssh.service ssh.socket smbd.service nmbd.service samba-ad-dc.service; do
 	systemctl disable "$unit" 2>/dev/null || true
 done
 for unit in apt-daily.timer apt-daily-upgrade.timer man-db.timer e2scrub_all.timer e2scrub_reap.service nmbd.service samba-ad-dc.service ModemManager.service bluetooth.service cups.service; do
