@@ -158,6 +158,7 @@ export component TextField inherits Rectangle {
     opacity: enabled ? 1 : 0.5;
     accessible-role: text-input;
     accessible-label: placeholder;
+    accessible-value: input.text;
     Rectangle {
         x: root.pad;
         width: parent.width - 2 * root.pad;
@@ -176,6 +177,7 @@ export component TextField inherits Rectangle {
             overflow: elide;
         }
         input := TextInput {
+            accessible-role: none;
             property <length> computed-x;
             x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.computed-x));
             width: max(parent.width - self.text-cursor-width, self.preferred-width);

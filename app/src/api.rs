@@ -93,6 +93,7 @@ impl ServerCertVerifier for PinVerifier {
 }
 
 fn tls_config(pin: Option<String>, seen: Arc<Mutex<Option<String>>>) -> Arc<rustls::ClientConfig> {
+    #[allow(deprecated)]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let verifier = Arc::new(PinVerifier { pin, seen, provider: provider.clone() });
     let cfg = rustls::ClientConfig::builder_with_provider(provider)
@@ -307,9 +308,6 @@ impl WsSender {
     }
     pub async fn binary(&mut self, b: Vec<u8>) -> bool {
         self.0.send(Message::Binary(b.into())).await.is_ok()
-    }
-    pub async fn close(&mut self) {
-        let _ = self.0.close().await;
     }
 }
 

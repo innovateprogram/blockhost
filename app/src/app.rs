@@ -11,7 +11,6 @@ use tokio::task::AbortHandle;
 
 use crate::api::{ApiError, Client, enc};
 use crate::chart::{self, Chart, Fmt};
-use crate::fmt;
 use crate::model::*;
 use crate::store::{Saved, Store};
 use crate::term::Term;
@@ -95,9 +94,6 @@ pub struct Ctl {
 
 pub type C = Arc<Ctl>;
 
-fn s(v: impl Into<SharedString>) -> SharedString {
-    v.into()
-}
 
 pub fn msg(ok: bool, text: impl Into<SharedString>) -> Msg {
     Msg { ok, text: text.into() }
@@ -1186,15 +1182,7 @@ impl Ctl {
         crate::platform::open_url(url);
     }
 
-    pub fn wrap_err<T>(r: Result<T, ApiError>) -> Result<T, String> {
-        r.map_err(|e| e.msg)
-    }
-
     pub fn path(&self, rel: &str) -> String {
         format!("{}{}", self.sv_path(), rel)
-    }
-
-    pub fn now_s() -> String {
-        fmt::clock(chrono::Utc::now().timestamp())
     }
 }

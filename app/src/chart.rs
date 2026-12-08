@@ -51,10 +51,6 @@ pub struct Hover {
 }
 
 impl Chart {
-    pub fn empty(fmt: Fmt) -> Self {
-        Chart { ts: Vec::new(), series: Vec::new(), max: None, fmt }
-    }
-
     fn y_max(&self) -> f64 {
         if let Some(m) = self.max {
             return m;

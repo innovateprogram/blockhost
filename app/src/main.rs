@@ -153,6 +153,7 @@ fn main() {
         keyboard_env();
     }
 
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().expect("tokio runtime");
     let ui = AppWindow::new().expect("window");

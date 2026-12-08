@@ -713,6 +713,7 @@ impl crate::app::Ctl {
         });
     }
 
+    #[cfg(windows)]
     pub fn set_dragging(&self, on: bool) {
         self.ui(move |ui| ui.global::<Files>().set_dragging(on));
     }
