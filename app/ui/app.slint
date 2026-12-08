@@ -220,6 +220,10 @@ export component AppWindow inherits Window {
                 narrow: root.narrow;
             }
             page := Scroller {
+                property <string> route: Shell.page + "/" + Srv.server.id;
+                changed route => {
+                    self.content-y = 0;
+                }
                 vertical-stretch: 1;
                 content-height: content.preferred-height;
                 content := HorizontalLayout {

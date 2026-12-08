@@ -555,6 +555,8 @@ export component StatusBlock inherits HorizontalLayout {
     in property <length> size: 12px;
     in property <bool> show-label;
     property <bool> blink-on: true;
+    horizontal-stretch: 0;
+    max-width: root.show-label ? 100000px : max(4px, root.size);
     property <color> tone: kind == "on" ? Theme.accent : kind == "bad" ? Theme.danger : kind == "busy" ? Theme.warn : Theme.muted;
     spacing: 8px;
     alignment: start;

@@ -65,9 +65,9 @@ export component Chart inherits Rectangle {
                 background: Theme.border;
             }
             Text {
-                x: 0;
+                x: root.pad-l - 8px - self.width;
                 y: parent.ly - 8px;
-                width: root.pad-l - 8px;
+                width: self.preferred-width;
                 height: 16px;
                 text: lbl;
                 horizontal-alignment: right;
@@ -128,9 +128,14 @@ export component Chart inherits Rectangle {
         TouchArea {
             changed has-hover => {
                 root.over = self.has-hover;
+                if (self.has-hover) {
+                    root.hv = root.hover-at(root.chart-id, (self.mouse-x - root.pad-l) / root.plot-w);
+                }
             }
-            moved => {
-                root.hv = root.hover-at(root.chart-id, (self.mouse-x - root.pad-l) / root.plot-w);
+            changed mouse-x => {
+                if (self.has-hover) {
+                    root.hv = root.hover-at(root.chart-id, (self.mouse-x - root.pad-l) / root.plot-w);
+                }
             }
         }
         if root.hovering: tip := Rectangle {
@@ -209,8 +214,9 @@ export component LinesView inherits Rectangle {
     clip: true;
     fl := Flickable {
         x: 8px;
+        y: 8px;
         width: parent.width - 20px;
-        height: parent.height;
+        height: parent.height - 16px;
         content-width: self.width;
         content-height: root.lines.length * root.line-h;
         flicked => {

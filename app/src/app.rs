@@ -987,6 +987,9 @@ impl Ctl {
         let saved = self.store.lock().unwrap().data.servers.clone();
         let found = self.st.lock().unwrap().found.clone();
         let mut hosts: Vec<(String, String, String, String, bool, bool)> = Vec::new();
+        if let Some(url) = &self.direct {
+            hosts.push((url.clone(), "This computer".into(), url.clone(), "Local daemon".into(), false, true));
+        }
         for s in saved.iter().filter(|s| s.address != LOCAL_KEY && !s.fingerprint.is_empty()) {
             let f = found.iter().any(|f| f.address.eq_ignore_ascii_case(&s.address));
             let detail = if s.token.is_empty() { "Not signed in".to_string() } else if f { "Found on this network".into() } else { String::new() };
@@ -1018,6 +1021,10 @@ impl Ctl {
     }
 
     pub fn connect(self: &C, address: String) {
+        if self.direct.as_deref() == Some(address.as_str()) {
+            self.start();
+            return;
+        }
         let address = address.trim().trim_start_matches("https://").trim_start_matches("http://").trim_end_matches('/').to_string();
         if address.is_empty() {
             return;
