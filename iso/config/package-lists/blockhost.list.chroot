@@ -36,6 +36,7 @@ console-setup
 kbd
 libinput10
 libxkbcommon0
+libfontconfig1
 libudev1
 xkb-data
 keyboard-configuration

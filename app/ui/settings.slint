@@ -194,7 +194,7 @@ component WifiSection inherits Section {
             }
         }
     }
-    if Wifi.error != "": ErrorBox {
+    if Wifi.error != "" && !Wifi.prompt: ErrorBox {
         text: Wifi.error;
     }
     if Wifi.ok-text != "": OkText {

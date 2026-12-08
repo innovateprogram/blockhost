@@ -1250,6 +1250,7 @@ impl crate::app::Ctl {
             }
             c.load_tokens().await;
         });
+        self.ui(|ui| ui.global::<Wifi>().set_networks(model(Vec::<WifiItem>::new())));
         self.wifi_refresh(false);
     }
 
@@ -1590,6 +1591,8 @@ impl crate::app::Ctl {
                     if on_screen {
                         tokio::time::sleep(Duration::from_secs(1)).await;
                         c.wifi_done();
+                    } else {
+                        c.wifi_scan();
                     }
                 }
                 Err(e) => {
