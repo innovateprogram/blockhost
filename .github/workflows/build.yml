@@ -1,0 +1,123 @@
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  daemon:
+    name: Web UI and daemon
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: daemon/go.mod
+          cache-dependency-path: daemon/go.sum
+      - run: make all
+      - run: cd daemon && go vet ./...
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blockhostd-linux-amd64
+          path: bin/blockhostd
+          retention-days: 14
+
+  app-linux:
+    name: App (Linux)
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    steps:
+      - name: Install build packages
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config \
+            libxkbcommon-dev libinput-dev libudev-dev libfontconfig1-dev
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: |
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+          key: linux
+      - run: cd app && cargo build --release --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blockhost-ui-linux-amd64
+          path: app/target/release/blockhost-ui
+          retention-days: 14
+
+  app-windows:
+    name: App (Windows)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MinGW
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal --target x86_64-pc-windows-gnu && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+          key: windows
+      - run: make app-windows CARGO=cargo
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BlockHost-windows-x64
+          path: dist/BlockHost.exe
+          retention-days: 14
+
+  iso:
+    name: BlockHost OS ISO
+    needs: [daemon, app-linux]
+    runs-on: ubuntu-24.04
+    container:
+      image: debian:trixie
+      options: --privileged
+    steps:
+      - name: Install live-build
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git make live-build debootstrap
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: blockhostd-linux-amd64
+          path: bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: blockhost-ui-linux-amd64
+          path: app/target/release
+      - run: chmod +x bin/blockhostd app/target/release/blockhost-ui
+      - run: make iso
+      - name: Show ISO
+        run: ls -lh dist && cat dist/*.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blockhost-os-iso
+          path: dist/
+          compression-level: 0
+          retention-days: 7
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iso-build-log
+          path: iso/build.log
+          retention-days: 7

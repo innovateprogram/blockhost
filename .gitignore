@@ -27,3 +27,5 @@ daemon/web/dist/*
 !/iso/config/hooks/live/0100-blockhost.hook.chroot
 /iso/config/package-lists/live.list.chroot
 /app/target/
+/iso/binary.modified_timestamps
+/iso/chroot.*

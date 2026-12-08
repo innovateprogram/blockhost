@@ -49,7 +49,7 @@ Press Ctrl+C to stop the daemon. It sends `stop` to every running Minecraft serv
 
 `app/` is the Slint app in Rust. The same code runs full-screen on the server's own monitor ("With screen" mode, `blockhost-ui --kiosk` on tty1 with the `linuxkms` backend) and as the Windows desktop app, which finds servers with mDNS, pins their certificate on first connect and pairs with the admin password.
 
-Needs Rust (rustup) and, for the Windows build, `rustup target add x86_64-pc-windows-gnu` and `sudo apt install -y gcc-mingw-w64-x86-64`. Builds use two jobs (`CARGO_BUILD_JOBS=2`) to stay within WSL's memory.
+Needs Rust (rustup) and, for the Windows build, `rustup target add x86_64-pc-windows-gnu` and `sudo apt install -y gcc-mingw-w64-x86-64`. Release builds need a lot of memory; on a small machine use the GitHub Actions builds below and only run `CARGO_BUILD_JOBS=1 cargo check` locally.
 
 ```bash
 make app            # app/target/release/blockhost-ui (Linux, used by the ISO)
@@ -60,9 +60,18 @@ For development in WSL (WSLg shows the window): `app/target/debug/blockhost-ui -
 
 Browser access to the web panel is off by default on BlockHost OS. Turn it on in Settings > Services. The app always works over HTTPS.
 
+## GitHub Actions builds
+
+`.github/workflows/build.yml` runs on every push. It builds the web UI and daemon, the Linux app (in Debian 13), the Windows app (`BlockHost.exe`, cross-built with MinGW) and the ISO (live-build in a privileged Debian 13 container), and uploads each as an artifact. Download them from the run's page, or with the GitHub CLI:
+
+```bash
+gh run download --name blockhost-os-iso --dir dist
+gh run download --name BlockHost-windows-x64 --dir dist
+```
+
 ## Building the ISO
 
-Needs `live-build` and root, inside WSL (Debian):
+The ISO can also be built locally. It needs at least 8 GB of free memory, `live-build` and root, inside WSL (Debian):
 
 ```bash
 sudo apt install -y live-build
