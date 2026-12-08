@@ -25,6 +25,8 @@ type Server struct {
 	BackupEnabled       bool `json:"backupEnabled"`
 	BackupIntervalHours int  `json:"backupIntervalHours"`
 	BackupKeep          int  `json:"backupKeep"`
+
+	Public bool `json:"public"`
 }
 
 type HostSample struct {

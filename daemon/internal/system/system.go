@@ -393,6 +393,23 @@ func DisplayMode() string {
 
 const UIUnit = "blockhost-ui"
 
+type ScreenStatus struct {
+	State string `json:"state"`
+	Log   string `json:"log"`
+}
+
+func Screen(ctx context.Context) ScreenStatus {
+	if !IsRoot() || !HasSystemd() || !unitExists(UIUnit) {
+		return ScreenStatus{State: "unknown"}
+	}
+	out, _ := exec.CommandContext(ctx, "systemctl", "is-active", UIUnit).Output()
+	st := ScreenStatus{State: strings.TrimSpace(string(out))}
+	if st.State != "active" {
+		st.Log = unitLog(ctx, UIUnit, 12)
+	}
+	return st
+}
+
 func SetDisplayMode(ctx context.Context, mode string) error {
 	if err := needRoot(); err != nil {
 		return err
@@ -410,6 +427,7 @@ func SetDisplayMode(ctx context.Context, mode string) error {
 		return nil
 	}
 	if mode == "screen" {
+		run(ctx, "systemctl", "reset-failed", UIUnit+".service")
 		_, err := run(ctx, "systemctl", "enable", "--now", UIUnit+".service")
 		return err
 	}

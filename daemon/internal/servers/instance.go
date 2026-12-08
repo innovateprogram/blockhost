@@ -88,6 +88,7 @@ type View struct {
 	TPS         *float64   `json:"tps"`
 	Task        string     `json:"task,omitempty"`
 	CreatedAt   time.Time  `json:"createdAt"`
+	Public      bool       `json:"public"`
 }
 
 func newInstance(m *Manager, cfg store.Server, dir string) *Instance {
@@ -121,6 +122,7 @@ func (in *Instance) View() View {
 		TPS:         in.tps,
 		Task:        in.task,
 		CreatedAt:   in.cfg.CreatedAt,
+		Public:      in.cfg.Public,
 	}
 	if in.link != nil {
 		t := in.startedAt

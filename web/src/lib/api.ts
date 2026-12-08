@@ -28,6 +28,18 @@ export interface Server {
   tps: number | null;
   task?: string;
   createdAt: string;
+  public: boolean;
+}
+
+export interface PublicStatus {
+  enabled: boolean;
+  state: "off" | "working" | "open" | "failed";
+  port: number;
+  localIP: string;
+  externalIP: string;
+  shared: boolean;
+  error?: string;
+  checked?: string;
 }
 
 export interface HostStats {
@@ -152,6 +164,7 @@ export interface SystemSettings {
   root: boolean;
   systemd: boolean;
   ssh: Service;
+  sshPort: number;
   samba: Service;
   sambaUser: string;
   rebootRequired: boolean;
@@ -159,6 +172,7 @@ export interface SystemSettings {
   version: string;
   dataDir: string;
   display: "screen" | "headless";
+  screen: { state: string; log: string };
   serverMode: "systemd" | "process";
   browser: boolean;
 }
@@ -278,11 +292,14 @@ export const api = {
   deleteBackup: (id: string, name: string) => request<void>("DELETE", `${sv(id)}/backups/${enc(name)}`),
   backupURL: (id: string, name: string) => `${sv(id)}/backups/${enc(name)}`,
 
+  publicStatus: (id: string) => request<PublicStatus>("GET", `/api/servers/${enc(id)}/public`),
+  setPublic: (id: string, enabled: boolean) => request<PublicStatus>("PUT", `/api/servers/${enc(id)}/public`, { enabled }),
+  checkPublic: (id: string) => request<PublicStatus>("POST", `/api/servers/${enc(id)}/public/check`),
   systemSettings: () => request<SystemSettings>("GET", "/api/system/settings"),
   timezones: () => request<string[]>("GET", "/api/system/timezones"),
   setHostname: (hostname: string) => request<SystemSettings>("PUT", "/api/system/hostname", { hostname }),
   setTimezone: (timezone: string) => request<SystemSettings>("PUT", "/api/system/timezone", { timezone }),
-  setSSH: (enabled: boolean) => request<SystemSettings>("PUT", "/api/system/ssh", { enabled }),
+  setSSH: (enabled: boolean, port: number) => request<SystemSettings>("PUT", "/api/system/ssh", { enabled, port }),
   setSamba: (enabled: boolean, password: string) => request<SystemSettings>("PUT", "/api/system/samba", { enabled, password }),
   setDisplay: (mode: "screen" | "headless") => request<SystemSettings>("PUT", "/api/system/display", { mode }),
   setBrowser: (enabled: boolean) => request<SystemSettings>("PUT", "/api/system/browser", { enabled }),

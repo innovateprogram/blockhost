@@ -1,6 +1,7 @@
 package api
 
 import (
+	"log"
 	"net/http"
 	"time"
 
@@ -358,4 +359,38 @@ func (a *API) console(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+}
+
+func (a *API) getPublic(w http.ResponseWriter, r *http.Request) {
+	st, err := a.Servers.Public(r.PathValue("id"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+func (a *API) putPublic(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Enabled bool `json:"enabled"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	st, err := a.Servers.SetPublic(r.PathValue("id"), req.Enabled)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	log.Printf("server %s internet access=%v by %s", r.PathValue("id"), req.Enabled, clientIP(r))
+	writeJSON(w, http.StatusOK, st)
+}
+
+func (a *API) checkPublic(w http.ResponseWriter, r *http.Request) {
+	st, err := a.Servers.RecheckPublic(r.PathValue("id"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
 }

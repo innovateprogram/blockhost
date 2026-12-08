@@ -48,6 +48,7 @@ type Manager struct {
 	portMu    sync.Mutex
 	mu        sync.RWMutex
 	instances map[string]*Instance
+	public    *publicState
 }
 
 type CreateRequest struct {
@@ -70,6 +71,7 @@ func NewManager(ctx context.Context, dataDir string, st *store.Store, jm *java.M
 		providers: providers,
 		totalMem:  totalMem,
 		instances: map[string]*Instance{},
+		public:    newPublicState(),
 	}
 	l, err := newLauncher(dataDir)
 	if err != nil {
@@ -96,6 +98,8 @@ func NewManager(ctx context.Context, dataDir string, st *store.Store, jm *java.M
 	if err := m.syncFirewall(); err != nil {
 		log.Printf("%s", err)
 	}
+	go m.runPublic(ctx)
+	m.requestPublicSync()
 	return m, nil
 }
 
@@ -210,6 +214,10 @@ func (m *Manager) ensureRconPort(in *Instance) error {
 		in.logf("RCON port %d is taken, using %d instead", old, p)
 	}
 	return m.syncFirewall()
+}
+
+func (m *Manager) UsedPorts() map[int]bool {
+	return m.usedPorts()
 }
 
 func (m *Manager) usedPorts() map[int]bool {
@@ -504,6 +512,7 @@ func (m *Manager) Delete(id string, deleteBackups bool) error {
 	if err := m.syncFirewall(); err != nil {
 		log.Printf("%s", err)
 	}
+	m.requestPublicSync()
 	if deleteBackups {
 		os.RemoveAll(m.backupDir(id))
 	}

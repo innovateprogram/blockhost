@@ -11,6 +11,7 @@
   let tokens = $state<Token[]>([]);
   let hostname = $state("");
   let timezone = $state("");
+  let sshPort = $state(22);
   let msg = $state<Record<string, { ok: boolean; text: string }>>({});
 
   let pwCurrent = $state("");
@@ -93,6 +94,7 @@
       sys = await api.systemSettings();
       hostname = sys.hostname;
       timezone = sys.timezone;
+      sshPort = sys.sshPort;
       tokens = await api.tokens();
     } catch (e) {
       say("load", false, (e as Error).message);
@@ -282,6 +284,17 @@
           </button>
         {/each}
       </div>
+      {#if sys?.display === "screen" && sys.screen.state === "active"}
+        <p class="muted small">The screen app is running.</p>
+      {:else if sys?.display === "screen" && sys.screen.state !== "unknown"}
+        <div class="warn-box">
+          The screen app is not running ({sys.screen.state}). The log below shows why.
+          {#if sys.screen.log}<pre class="log mono">{sys.screen.log}</pre>{/if}
+        </div>
+        <div>
+          <button class="btn small" disabled={readOnly} onclick={() => run("display", () => api.setDisplay("screen"), "Screen app restarted.")}>Restart screen app</button>
+        </div>
+      {/if}
       {@render note("display")}
     </section>
 
@@ -303,15 +316,28 @@
       <div class="svc">
         <div>
           <b>SSH</b>
-          <p class="muted">Remote shell on port 22. Log in as <span class="mono">blockhost</span> with the admin password.</p>
+          <p class="muted">Remote shell on port {sys?.sshPort ?? 22}. Log in as <span class="mono">blockhost</span> with the admin password.</p>
         </div>
         <Toggle
           checked={!!sys?.ssh.enabled}
           disabled={readOnly || !sys?.ssh.available}
           label="SSH"
-          onchange={(v) => run("ssh", () => api.setSSH(v), v ? "SSH turned on." : "SSH turned off.")}
+          onchange={(v) => run("ssh", () => api.setSSH(v, sshPort), v ? `SSH turned on, port ${sshPort}.` : "SSH turned off.")}
         />
       </div>
+      {#if sys?.ssh.available}
+        <label class="field">
+          <span>SSH port</span>
+          <div class="inline port">
+            <input type="number" min="1" max="65535" bind:value={sshPort} disabled={readOnly} />
+            <button
+              class="btn"
+              disabled={readOnly || !sys || sshPort === sys.sshPort || !(sshPort >= 1 && sshPort <= 65535)}
+              onclick={() => run("ssh", () => api.setSSH(!!sys?.ssh.enabled, sshPort), `SSH port set to ${sshPort}.`)}>Save</button
+            >
+          </div>
+        </label>
+      {/if}
       {#if sys && !sys.ssh.available}<p class="muted small">OpenSSH server is not installed.</p>{/if}
       {@render note("ssh")}
       <div class="svc">
@@ -550,6 +576,18 @@
   .inline {
     display: flex;
     gap: 8px;
+  }
+  .inline.port input {
+    max-width: 140px;
+  }
+  .log {
+    margin: 8px 0 0;
+    font-size: 11px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 180px;
+    overflow: auto;
+    color: var(--text);
   }
   .small,
   .svc p {

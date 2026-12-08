@@ -106,6 +106,9 @@ func (a *API) Handler() http.Handler {
 	priv("POST /api/servers/{id}/players/{list}", a.addPlayer)
 	priv("DELETE /api/servers/{id}/players/{list}/{name}", a.removePlayer)
 	priv("POST /api/servers/{id}/pregen", a.pregen)
+	priv("GET /api/servers/{id}/public", a.getPublic)
+	priv("PUT /api/servers/{id}/public", a.putPublic)
+	priv("POST /api/servers/{id}/public/check", a.checkPublic)
 	priv("DELETE /api/servers/{id}/pregen", a.cancelPregen)
 
 	priv("GET /api/servers/{id}/files", a.listFiles)

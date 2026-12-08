@@ -4,13 +4,15 @@ After=blockhostd.service systemd-user-sessions.service getty@tty1.service plymou
 Wants=blockhostd.service
 Conflicts=getty@tty1.service blockhost-wifi-setup.service
 ConditionKernelCommandLine=!boot=live
+StartLimitIntervalSec=120
+StartLimitBurst=5
 
 [Service]
 Type=simple
 ExecStart=/usr/bin/blockhost-ui --kiosk
 ExecStopPost=+/usr/bin/systemctl --no-block start getty@tty1.service
 Restart=always
-RestartSec=2
+RestartSec=3
 TTYPath=/dev/tty1
 TTYReset=yes
 TTYVHangup=yes

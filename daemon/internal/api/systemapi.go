@@ -27,6 +27,7 @@ func (a *API) systemSettings(w http.ResponseWriter, r *http.Request) {
 		"root":           system.IsRoot(),
 		"systemd":        system.HasSystemd(),
 		"ssh":            system.ServiceState(ctx, system.SSHUnit),
+		"sshPort":        system.SSHPort(),
 		"samba":          system.ServiceState(ctx, system.SambaUnit),
 		"sambaUser":      system.SambaUser,
 		"rebootRequired": system.RebootRequired(),
@@ -34,6 +35,7 @@ func (a *API) systemSettings(w http.ResponseWriter, r *http.Request) {
 		"version":        a.Version,
 		"dataDir":        a.DataDir,
 		"display":        system.DisplayMode(),
+		"screen":         system.Screen(ctx),
 		"browser":        a.BrowserEnabled(),
 		"serverMode":     a.Servers.Mode(),
 	})
@@ -88,15 +90,16 @@ func (a *API) setTimezone(w http.ResponseWriter, r *http.Request) {
 func (a *API) setSSH(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Enabled bool `json:"enabled"`
+		Port    int  `json:"port"`
 	}
 	if !decode(w, r, &req) {
 		return
 	}
-	if err := system.SetService(r.Context(), system.SSHUnit, req.Enabled); err != nil {
+	if err := system.SetSSH(r.Context(), req.Enabled, req.Port, a.Servers.UsedPorts()); err != nil {
 		writeErr(w, err)
 		return
 	}
-	log.Printf("ssh enabled=%v by %s", req.Enabled, clientIP(r))
+	log.Printf("ssh enabled=%v port=%d by %s", req.Enabled, system.SSHPort(), clientIP(r))
 	a.systemSettings(w, r)
 }
 

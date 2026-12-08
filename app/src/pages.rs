@@ -919,6 +919,14 @@ impl crate::app::Ctl {
         });
         self.load_props();
         self.load_lists();
+        self.ui(|ui| {
+            let g = ui.global::<SrvSet>();
+            g.set_pub_loaded(false);
+            g.set_pub_busy(false);
+            g.set_pub_state(SharedString::new());
+            g.set_pub_error(SharedString::new());
+        });
+        self.load_public();
         let Some(client) = self.client() else { return };
         let base = self.sv_path();
         let c = self.clone();
@@ -928,6 +936,79 @@ impl crate::app::Ctl {
                     c.poll_job(j.id, j.title, JobFor::Pregen);
                 }
             }
+        });
+    }
+
+    fn load_public(self: &C) {
+        let Some(client) = self.client() else { return };
+        let base = self.sv_path();
+        let c = self.clone();
+        self.page_spawn(async move {
+            loop {
+                match client.get::<PublicStatus>(&format!("{base}/public")).await {
+                    Ok(p) => {
+                        let working = p.state == "working";
+                        c.push_public(p);
+                        if !working {
+                            break;
+                        }
+                    }
+                    Err(e) => {
+                        let m = e.msg;
+                        c.ui(move |ui| ui.global::<SrvSet>().set_pub_error(m.into()));
+                        break;
+                    }
+                }
+                tokio::time::sleep(Duration::from_secs(3)).await;
+            }
+        });
+    }
+
+    fn push_public(&self, p: PublicStatus) {
+        self.ui(move |ui| {
+            let g = ui.global::<SrvSet>();
+            let address = if p.external_ip.is_empty() {
+                "Port open".to_string()
+            } else if p.port == 25565 {
+                p.external_ip.clone()
+            } else {
+                format!("{}:{}", p.external_ip, p.port)
+            };
+            let local = if p.local_ip.is_empty() { "this server".to_string() } else { p.local_ip.clone() };
+            g.set_pub_loaded(true);
+            g.set_pub_enabled(p.enabled);
+            g.set_pub_state(p.state.clone().into());
+            g.set_pub_address(address.into());
+            g.set_pub_external(p.external_ip.clone().into());
+            g.set_pub_shared(p.shared);
+            g.set_pub_note(p.error.clone().into());
+            g.set_pub_manual(format!("To do it by hand, open your router's settings and forward TCP port {} to {}.", p.port, local).into());
+        });
+    }
+
+    pub fn public_action(self: &C, enable: Option<bool>) {
+        self.activity();
+        let Some(client) = self.client() else { return };
+        let base = self.sv_path();
+        let c = self.clone();
+        self.ui(|ui| {
+            let g = ui.global::<SrvSet>();
+            g.set_pub_busy(true);
+            g.set_pub_error(SharedString::new());
+        });
+        self.page_spawn(async move {
+            let r = match enable {
+                Some(on) => client.put::<PublicStatus, _>(&format!("{base}/public"), &json!({"enabled": on})).await,
+                None => client.post_empty::<PublicStatus>(&format!("{base}/public/check")).await,
+            };
+            match r {
+                Ok(p) => c.push_public(p),
+                Err(e) => {
+                    let m = e.msg;
+                    c.ui(move |ui| ui.global::<SrvSet>().set_pub_error(m.into()));
+                }
+            }
+            c.ui(|ui| ui.global::<SrvSet>().set_pub_busy(false));
         });
     }
 
@@ -1297,6 +1378,13 @@ impl crate::app::Ctl {
             s.set_browser(sys.browser);
             s.set_ssh_enabled(sys.ssh.enabled);
             s.set_ssh_available(sys.ssh.available);
+            let port = if sys.ssh_port > 0 { sys.ssh_port as i32 } else { 22 };
+            if reset || s.get_ssh_port() != port || s.get_ssh_port_text().is_empty() {
+                s.set_ssh_port_text(port.to_string().into());
+            }
+            s.set_ssh_port(port);
+            s.set_screen_state(sys.screen.state.clone().into());
+            s.set_screen_log(sys.screen.log.clone().into());
             s.set_samba_enabled(sys.samba.enabled);
             s.set_samba_available(sys.samba.available);
             s.set_samba_user(sys.samba_user.clone().into());
@@ -1375,8 +1463,16 @@ impl crate::app::Ctl {
             }
             "ssh" => {
                 let on = arg == "on";
-                self.sys_run("ssh", Method::PUT, "/api/system/ssh".into(), Some(json!({"enabled": on})), if on { "SSH turned on." } else { "SSH turned off." }.into())
+                let port = s.get_ssh_port();
+                self.sys_run("ssh", Method::PUT, "/api/system/ssh".into(), Some(json!({"enabled": on, "port": port})), if on { format!("SSH turned on, port {port}.") } else { "SSH turned off.".into() })
             }
+            "ssh-port" => match s.get_ssh_port_text().trim().parse::<i32>() {
+                Ok(port) if (1..=65535).contains(&port) => {
+                    let on = s.get_ssh_enabled();
+                    self.sys_run("ssh", Method::PUT, "/api/system/ssh".into(), Some(json!({"enabled": on, "port": port})), format!("SSH port set to {port}."))
+                }
+                _ => s.set_msg_ssh(msg(false, "Enter a port between 1 and 65535.")),
+            },
             "samba" => {
                 if arg == "on" {
                     s.set_samba_password(SharedString::new());

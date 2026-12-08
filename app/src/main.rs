@@ -370,6 +370,8 @@ fn wire(ui: &AppWindow, c: &C) {
     g.on_remove_player(cb!(c; l, n => c.change_player(l.to_string(), n.to_string(), false)));
     g.on_pregen(cb!(c; => c.pregen(false)));
     g.on_cancel_pregen(cb!(c; => c.pregen(true)));
+    g.on_set_public(cb!(c; v => c.public_action(Some(v))));
+    g.on_check_public(cb!(c; => c.public_action(None)));
 
     let t = ui.global::<Term>();
     t.on_resized(cb!(c; cols, rows => c.term_resized(cols, rows)));
@@ -387,6 +389,7 @@ fn wire(ui: &AppWindow, c: &C) {
 
     let y = ui.global::<Sys>();
     y.on_save_hostname(cb!(c; => c.sys_cb("hostname", String::new())));
+    y.on_save_ssh_port(cb!(c; => c.sys_cb("ssh-port", String::new())));
     y.on_save_timezone(cb!(c; => c.sys_cb("timezone", String::new())));
     y.on_set_display(cb!(c; m => c.sys_cb("display", m.to_string())));
     y.on_set_browser(cb!(c; v => c.sys_cb("browser", if v { "on".into() } else { "off".into() })));

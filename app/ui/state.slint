@@ -407,6 +407,18 @@ export global SrvSet {
     in property <string> job-title;
     in property <string> job-status;
     in property <string> job-log;
+    in property <bool> pub-loaded;
+    in property <bool> pub-enabled;
+    in property <string> pub-state;
+    in property <string> pub-address;
+    in property <string> pub-external;
+    in property <bool> pub-shared;
+    in property <string> pub-note;
+    in property <string> pub-manual;
+    in property <bool> pub-busy;
+    in property <string> pub-error;
+    callback set-public(bool);
+    callback check-public();
     callback general-edited();
     callback save-general();
     callback set-field(string, string);
@@ -448,6 +460,10 @@ export global Sys {
     in property <bool> browser;
     in property <bool> ssh-enabled;
     in property <bool> ssh-available;
+    in property <int> ssh-port: 22;
+    in-out property <string> ssh-port-text;
+    in property <string> screen-state;
+    in property <string> screen-log;
     in property <bool> samba-enabled;
     in property <bool> samba-available;
     in property <string> samba-user;
@@ -484,6 +500,7 @@ export global Sys {
     callback set-display(string);
     callback set-browser(bool);
     callback set-ssh(bool);
+    callback save-ssh-port();
     callback set-samba(bool);
     callback enable-samba();
     callback start-update();

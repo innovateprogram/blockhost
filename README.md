@@ -172,6 +172,8 @@ Everything except `/api/discover`, `/api/auth/state`, `/api/auth/login`, `/api/a
 | GET / PUT | `/api/servers/{id}/properties` | `server.properties` (RCON and port keys are managed) |
 | GET / POST / DELETE | `/api/servers/{id}/players/{whitelist,ops}[/{name}]` | lists |
 | POST / DELETE | `/api/servers/{id}/pregen` | `{radius}` Chunky pre-generation / cancel |
+| GET / PUT | `/api/servers/{id}/public` | internet access: status / `{enabled}` asks the router to forward the port with UPnP |
+| POST | `/api/servers/{id}/public/check` | ask the router again |
 | GET | `/api/servers/{id}/files?path=` | list |
 | GET / PUT | `/api/servers/{id}/files/content?path=` | text files up to 2 MB |
 | GET | `/api/servers/{id}/files/download?path=` | file, or folder as zip |
@@ -184,7 +186,7 @@ Everything except `/api/discover`, `/api/auth/state`, `/api/auth/login`, `/api/a
 | GET | `/api/jobs/{id}?from=n` | job status and log lines |
 | GET | `/api/terminal` | WebSocket PTY: binary frames, `{"t":"resize","cols","rows"}` |
 | GET | `/api/system/settings`, `/api/system/timezones` | system info |
-| PUT | `/api/system/{hostname,timezone,ssh,samba,display}` | system settings (root only); display is `{mode: "screen" or "headless"}` |
+| PUT | `/api/system/{hostname,timezone,ssh,samba,display}` | system settings (root only); display is `{mode: "screen" or "headless"}`, ssh is `{enabled, port}` |
 | POST | `/api/system/{update,reboot,shutdown}` | updates and power (root only) |
 | GET | `/api/stats`, `/api/stats/history?minutes=60`, `/api/servers/{id}/history` | stats |
 | GET | `/api/versions/{vanilla,paper,fabric}` | available versions |

@@ -252,6 +252,9 @@ func (m *Manager) Update(id string, req UpdateRequest) (View, error) {
 	if err := m.store.SaveServer(cfg); err != nil {
 		return View{}, err
 	}
+	if req.Port != nil && cfg.Public {
+		m.requestPublicSync()
+	}
 	if cfg.Installed {
 		in.mu.Lock()
 		err := writeProperties(in.dir, cfg)

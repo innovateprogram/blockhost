@@ -365,9 +365,98 @@ component Pregen inherits Section {
     }
 }
 
+component PublicAccess inherits Section {
+    HorizontalLayout {
+        spacing: 16px;
+        H2 {
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            text: "INTERNET ACCESS";
+        }
+        VerticalLayout {
+            alignment: center;
+            Toggle {
+                checked: SrvSet.pub-enabled;
+                enabled: SrvSet.pub-loaded && !SrvSet.pub-busy;
+                label: "Internet access";
+                toggled(v) => {
+                    SrvSet.set-public(v);
+                }
+            }
+        }
+    }
+    Small {
+        text: "Lets players outside your home network join. BlockHost asks your router to forward port " + Srv.server.port + " to this server (UPnP).";
+    }
+    if SrvSet.pub-busy || SrvSet.pub-state == "working": Text {
+        text: "Asking your router...";
+        font-family: Theme.mono;
+        font-size: 12px;
+        color: Theme.muted;
+    }
+    if !SrvSet.pub-busy && SrvSet.pub-state == "open" && SrvSet.pub-shared: WarnBox {
+        text: "Your router's internet address is " + SrvSet.pub-external + ", which your internet provider shares between customers (CGNAT). Players outside your network cannot reach it. Ask your provider for a public IPv4 address, or use a tunnelling service.";
+    }
+    if !SrvSet.pub-busy && SrvSet.pub-state == "open" && !SrvSet.pub-shared: VerticalLayout {
+        spacing: 8px;
+        Rectangle {
+            border-width: 2px;
+            border-color: Theme.accent;
+            height: share.preferred-height + 24px;
+            share := VerticalLayout {
+                x: 14px;
+                y: 12px;
+                width: parent.width - 28px;
+                height: self.preferred-height;
+                spacing: 6px;
+                FieldLabel {
+                    text: "ADDRESS FOR PLAYERS";
+                }
+                Text {
+                    text: SrvSet.pub-address;
+                    font-family: Theme.mono;
+                    font-size: 18px;
+                    font-weight: 700;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        if SrvSet.pub-note != "": Small {
+            text: SrvSet.pub-note;
+        }
+        Small {
+            text: "Only give it to people you trust, and consider turning on the whitelist.";
+        }
+    }
+    if !SrvSet.pub-busy && SrvSet.pub-state == "failed": VerticalLayout {
+        spacing: 8px;
+        ErrorBox {
+            text: SrvSet.pub-note;
+        }
+        Small {
+            text: SrvSet.pub-manual;
+        }
+    }
+    if SrvSet.pub-enabled && !SrvSet.pub-busy: HorizontalLayout {
+        alignment: start;
+        Button {
+            text: "Check again";
+            small: true;
+            clicked => {
+                SrvSet.check-public();
+            }
+        }
+    }
+    if SrvSet.pub-error != "": ErrorBox {
+        text: SrvSet.pub-error;
+    }
+}
+
 component SideCol inherits VerticalLayout {
     spacing: 16px;
     alignment: start;
+    PublicAccess { }
     PlayerList {
         title: "WHITELIST";
         list-id: "whitelist";

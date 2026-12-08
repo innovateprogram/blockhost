@@ -1,6 +1,10 @@
 linux-image-amd64
 firmware-linux-free
 firmware-realtek
+firmware-amd-graphics
+firmware-intel-graphics
+firmware-nvidia-graphics
+firmware-misc-nonfree
 firmware-iwlwifi
 firmware-atheros
 firmware-brcm80211

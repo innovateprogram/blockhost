@@ -220,6 +220,33 @@ component DisplaySection inherits Section {
             }
         }
     }
+    if Sys.display == "screen" && Sys.screen-state == "active": Small {
+        text: "The screen app is running.";
+    }
+    if Sys.display == "screen" && Sys.screen-state != "active" && Sys.screen-state != "unknown" && Sys.screen-state != "": VerticalLayout {
+        spacing: 8px;
+        WarnBox {
+            text: "The screen app is not running (" + Sys.screen-state + "). The log below shows why.";
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                text: "Restart screen app";
+                small: true;
+                enabled: !Sys.read-only;
+                clicked => {
+                    Sys.set-display("screen");
+                }
+            }
+        }
+        if Sys.screen-log != "": Text {
+            text: Sys.screen-log;
+            font-family: Theme.mono;
+            font-size: 11px;
+            color: Theme.muted;
+            wrap: word-wrap;
+        }
+    }
     Note {
         m: Sys.msg-display;
     }
@@ -243,7 +270,7 @@ component ServicesSection inherits Section {
     }
     Svc {
         title: "SSH";
-        desc: "Remote shell on port 22. Log in as blockhost with the admin password.";
+        desc: "Remote shell on port " + Sys.ssh-port + ". Log in as blockhost with the admin password.";
         checked: Sys.ssh-enabled;
         enabled: !Sys.read-only && Sys.ssh-available;
         toggled(v) => {
@@ -252,6 +279,28 @@ component ServicesSection inherits Section {
     }
     if Sys.loaded && !Sys.ssh-available: Small {
         text: "OpenSSH server is not installed.";
+    }
+    if Sys.ssh-available: Field {
+        label: "SSH port";
+        SaveRow {
+            alignment: start;
+            TextField {
+                width: 140px;
+                text <=> Sys.ssh-port-text;
+                mono: true;
+                enabled: !Sys.read-only;
+                accepted => {
+                    Sys.save-ssh-port();
+                }
+            }
+            Button {
+                text: "Save";
+                enabled: !Sys.read-only && Sys.loaded && Sys.ssh-port-text != "" + Sys.ssh-port;
+                clicked => {
+                    Sys.save-ssh-port();
+                }
+            }
+        }
     }
     Note {
         m: Sys.msg-ssh;

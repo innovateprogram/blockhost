@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, type Player, type Property, type Server } from "../../lib/api";
+  import { api, type Player, type Property, type PublicStatus, type Server } from "../../lib/api";
   import { upsertServer } from "../../lib/state.svelte";
   import { mb } from "../../lib/format";
   import Toggle from "../../lib/components/Toggle.svelte";
@@ -56,6 +56,11 @@
   let pregenJob = $state<string | null>(null);
   let pregenError = $state("");
 
+  let pub = $state<PublicStatus | null>(null);
+  let pubBusy = $state(false);
+  let pubError = $state("");
+  const pubAddress = $derived(pub ? pub.externalIP + (pub.port === 25565 ? "" : `:${pub.port}`) : "");
+
   const changed = $derived(Object.keys(values).filter((k) => values[k] !== original[k]));
   const maxRAM = $derived(Math.max(1024, Math.floor((memTotalMB - 1024) / 256) * 256));
   const safeRAM = $derived(Math.max(0, memTotalMB - 2048));
@@ -90,12 +95,40 @@
     port = server.port;
     loadProps();
     loadLists();
+    pub = null;
+    loadPublic(id);
     api.system().then((s) => (memTotalMB = Math.floor(s.memTotal / 1048576))).catch(() => {});
     api.serverJobs(id).then((jobs) => {
       const j = jobs.find((x) => x.kind === "pregen" && x.status === "running");
       if (j) pregenJob = j.id;
     }).catch(() => {});
   });
+
+  async function loadPublic(id: string) {
+    try {
+      const st = await api.publicStatus(id);
+      if (id !== server.id) return;
+      pub = st;
+      if (st.state === "working") setTimeout(() => id === server.id && loadPublic(id), 3000);
+    } catch (e) {
+      pubError = (e as Error).message;
+    }
+  }
+
+  async function publicAction(fn: () => Promise<PublicStatus>) {
+    const id = server.id;
+    pubBusy = true;
+    pubError = "";
+    try {
+      const st = await fn();
+      if (id === server.id) pub = st;
+      upsertServer({ ...server, public: st.enabled });
+    } catch (e) {
+      pubError = (e as Error).message;
+    } finally {
+      pubBusy = false;
+    }
+  }
 
   async function saveGeneral() {
     generalError = "";
@@ -265,6 +298,42 @@
   </div>
 
   <div class="col">
+    <div class="panel section">
+      <div class="pub-head">
+        <h2>Internet access</h2>
+        <Toggle
+          checked={!!pub?.enabled}
+          disabled={pubBusy || !pub}
+          label="Internet access"
+          onchange={(v) => publicAction(() => api.setPublic(server.id, v))}
+        />
+      </div>
+      <p class="muted small">Lets players outside your home network join. BlockHost asks your router to forward port {server.port} to this server (UPnP).</p>
+      {#if pubBusy || pub?.state === "working"}
+        <p class="muted small mono">Asking your router...</p>
+      {:else if pub?.state === "open" && pub.shared}
+        <div class="warn-box">
+          Your router's internet address is <span class="mono">{pub.externalIP}</span>, which your internet provider shares between customers (CGNAT). Players outside your network cannot reach it. Ask your provider for a public IPv4 address, or use a tunnelling service.
+        </div>
+      {:else if pub?.state === "open"}
+        <div class="share">
+          <span class="field-label">Address for players</span>
+          <span class="mono addr">{pub.externalIP ? pubAddress : "Port open"}</span>
+        </div>
+        {#if pub.error}<p class="muted small">{pub.error}</p>{/if}
+        <p class="muted small">Only give it to people you trust, and consider turning on the whitelist.</p>
+      {:else if pub?.state === "failed"}
+        <div class="error-box">{pub.error}</div>
+        <p class="muted small">
+          To do it by hand, open your router's settings and forward TCP port <span class="mono">{pub.port}</span> to <span class="mono">{pub.localIP || "this server"}</span>.
+        </p>
+      {/if}
+      {#if pub?.enabled && !pubBusy}
+        <div><button class="btn small" onclick={() => publicAction(() => api.checkPublic(server.id))}>Check again</button></div>
+      {/if}
+      {#if pubError}<div class="error-box">{pubError}</div>{/if}
+    </div>
+
     {#each [{ id: "whitelist" as const, title: "Whitelist", items: whitelist, bindKey: "wl" }, { id: "ops" as const, title: "Operators", items: ops, bindKey: "op" }] as l}
       <div class="panel section">
         <h2>{l.title}</h2>
@@ -366,6 +435,27 @@
   .ok {
     color: var(--accent);
     font-size: 12px;
+  }
+  .pub-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+  }
+  .pub-head h2 {
+    margin: 0;
+  }
+  .share {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px;
+    border: 2px solid var(--accent);
+  }
+  .addr {
+    font-size: 18px;
+    font-weight: 700;
+    word-break: break-all;
   }
   .all {
     align-self: flex-start;

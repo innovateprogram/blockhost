@@ -22,6 +22,28 @@ pub struct Server {
     pub max_players: i64,
     pub tps: Option<f64>,
     pub task: String,
+    pub public: bool,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PublicStatus {
+    pub enabled: bool,
+    pub state: String,
+    pub port: i64,
+    #[serde(rename = "localIP")]
+    pub local_ip: String,
+    #[serde(rename = "externalIP")]
+    pub external_ip: String,
+    pub shared: bool,
+    pub error: String,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct ScreenStatus {
+    pub state: String,
+    pub log: String,
 }
 
 #[derive(Deserialize, Clone, Debug, Default)]
@@ -178,6 +200,7 @@ pub struct SystemSettings {
     pub root: bool,
     pub systemd: bool,
     pub ssh: Service,
+    pub ssh_port: i64,
     pub samba: Service,
     pub samba_user: String,
     pub reboot_required: bool,
@@ -185,6 +208,7 @@ pub struct SystemSettings {
     pub version: String,
     pub data_dir: String,
     pub display: String,
+    pub screen: ScreenStatus,
     pub browser: bool,
 }
 
