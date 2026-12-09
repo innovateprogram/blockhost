@@ -3,6 +3,7 @@ package api
 import (
 	"log"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -200,6 +201,77 @@ func (a *API) pregen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusAccepted, j.View(0))
+}
+
+func (a *API) listPlugins(w http.ResponseWriter, r *http.Request) {
+	l, err := a.Servers.Plugins(r.Context(), r.PathValue("id"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, l)
+}
+
+func (a *API) searchPlugins(w http.ResponseWriter, r *http.Request) {
+	off, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+	res, err := a.Servers.SearchPlugins(r.Context(), r.PathValue("id"), r.URL.Query().Get("q"), off)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (a *API) installPlugin(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Project string `json:"project"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	j, err := a.Servers.InstallPlugin(r.PathValue("id"), req.Project)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, j.View(0))
+}
+
+func (a *API) updatePlugins(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Files []string `json:"files"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	j, err := a.Servers.UpdatePlugins(r.PathValue("id"), req.Files)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, j.View(0))
+}
+
+func (a *API) setPlugin(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Enabled bool `json:"enabled"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	if err := a.Servers.SetPluginEnabled(r.PathValue("id"), r.PathValue("file"), req.Enabled); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *API) removePlugin(w http.ResponseWriter, r *http.Request) {
+	if err := a.Servers.RemovePlugin(r.PathValue("id"), r.PathValue("file")); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (a *API) getCrossplay(w http.ResponseWriter, r *http.Request) {

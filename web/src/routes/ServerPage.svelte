@@ -9,20 +9,22 @@
   import Console from "../lib/components/Console.svelte";
   import Files from "./server/Files.svelte";
   import Backups from "./server/Backups.svelte";
+  import Plugins from "./server/Plugins.svelte";
   import ServerSettings from "./server/ServerSettings.svelte";
   import Modal from "../lib/components/Modal.svelte";
   import type { ServerTab } from "../lib/state.svelte";
 
   let { id, tab }: { id: string; tab: ServerTab } = $props();
 
-  const tabList: { id: ServerTab; label: string }[] = [
+  const sv = $derived(app.servers.find((s) => s.id === id));
+
+  const tabList = $derived<{ id: ServerTab; label: string }[]>([
     { id: "console", label: "Console" },
     { id: "files", label: "Files" },
     { id: "backups", label: "Backups" },
+    { id: "plugins", label: sv?.type === "fabric" ? "Mods" : "Plugins" },
     { id: "settings", label: "Settings" },
-  ];
-
-  const sv = $derived(app.servers.find((s) => s.id === id));
+  ]);
   type Action = "start" | "stop" | "restart" | "kill" | "install";
   let pending = $state<Action | "delete" | null>(null);
   let error = $state("");
@@ -193,6 +195,8 @@
     <Files serverId={sv.id} running={sv.state === "running" || sv.state === "starting"} />
   {:else if tab === "backups"}
     <Backups serverId={sv.id} stopped={sv.state === "stopped" || sv.state === "crashed"} task={sv.task} />
+  {:else if tab === "plugins"}
+    <Plugins serverId={sv.id} task={sv.task} />
   {:else if tab === "settings"}
     <ServerSettings server={sv} />
   {:else}

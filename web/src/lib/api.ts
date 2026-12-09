@@ -31,6 +31,40 @@ export interface Server {
   public: boolean;
 }
 
+export interface Plugin {
+  file: string;
+  size: number;
+  enabled: boolean;
+  projectId?: string;
+  slug?: string;
+  title?: string;
+  icon?: string;
+  version?: string;
+  latest?: string;
+  managed?: boolean;
+}
+
+export interface PluginList {
+  available: boolean;
+  kind: "plugin" | "mod";
+  dir: string;
+  reason?: string;
+  items: Plugin[];
+  lookupError?: string;
+  minecraft: string;
+}
+
+export interface PluginHit {
+  project_id: string;
+  slug: string;
+  title: string;
+  description: string;
+  author: string;
+  icon_url: string;
+  downloads: number;
+  installed: boolean;
+}
+
 export interface CrossplayStatus {
   available: boolean;
   enabled: boolean;
@@ -408,6 +442,13 @@ export const api = {
   deleteBackup: (id: string, name: string) => request<void>("DELETE", `${sv(id)}/backups/${enc(name)}`),
   backupURL: (id: string, name: string) => `${sv(id)}/backups/${enc(name)}`,
 
+  plugins: (id: string) => request<PluginList>("GET", `/api/servers/${enc(id)}/plugins`),
+  searchPlugins: (id: string, q: string, offset = 0) =>
+    request<{ hits: PluginHit[]; total_hits: number }>("GET", `/api/servers/${enc(id)}/plugins/search?q=${encodeURIComponent(q)}&offset=${offset}`),
+  installPlugin: (id: string, project: string) => request<Job>("POST", `/api/servers/${enc(id)}/plugins`, { project }),
+  updatePlugins: (id: string, files: string[] = []) => request<Job>("POST", `/api/servers/${enc(id)}/plugins/update`, { files }),
+  setPlugin: (id: string, file: string, enabled: boolean) => request<void>("PUT", `/api/servers/${enc(id)}/plugins/${enc(file)}`, { enabled }),
+  removePlugin: (id: string, file: string) => request<void>("DELETE", `/api/servers/${enc(id)}/plugins/${enc(file)}`),
   crossplay: (id: string) => request<CrossplayStatus>("GET", `/api/servers/${enc(id)}/crossplay`),
   setCrossplay: (id: string, enabled: boolean) => request<Job>("PUT", `/api/servers/${enc(id)}/crossplay`, { enabled }),
   publicStatus: (id: string) => request<PublicStatus>("GET", `/api/servers/${enc(id)}/public`),

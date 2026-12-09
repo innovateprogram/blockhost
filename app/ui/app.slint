@@ -1,7 +1,7 @@
 import { Theme, H3, Small, Body, FieldLabel } from "theme.slint";
 import { Util, Button, TextField, Field, Checkbox, Modal, ModalBody, ModalFooter, Scroller, Brand, ErrorBox, LinkText } from "widgets.slint";
 import { JobLog } from "views.slint";
-import { Shell, Auth, Connect, Wifi, Dash, NewSrv, Srv, Files, Backups, SrvSet, Term, Sys, Ts, Upd, Tasks, Ddns } from "state.slint";
+import { Shell, Auth, Connect, Wifi, Dash, NewSrv, Srv, Files, Backups, SrvSet, Term, Sys, Ts, Upd, Tasks, Ddns, Plugins } from "state.slint";
 import { BootScreen, AuthScreen, WifiScreen, ConnectScreen } from "auth.slint";
 import { DashboardPage } from "dashboard.slint";
 import { NewServerPage } from "newserver.slint";
@@ -10,7 +10,7 @@ import { TerminalPage } from "terminal.slint";
 import { SettingsPage } from "settings.slint";
 import { TasksPage, TaskEditor } from "tasks.slint";
 
-export { Theme, Util, Shell, Auth, Connect, Wifi, Dash, NewSrv, Srv, Files, Backups, SrvSet, Term, Sys, Ts, Upd, Tasks, Ddns }
+export { Theme, Util, Shell, Auth, Connect, Wifi, Dash, NewSrv, Srv, Files, Backups, SrvSet, Term, Sys, Ts, Upd, Tasks, Ddns, Plugins }
 
 component NavLink inherits Rectangle {
     in property <string> text;
@@ -481,6 +481,32 @@ export component AppWindow inherits Window {
                     danger: true;
                     clicked => {
                         Backups.confirm();
+                    }
+                }
+            }
+        }
+        if Plugins.remove-file != "": Modal {
+            title: Plugins.word == "mod" ? "Remove mod" : "Remove plugin";
+            close => {
+                Plugins.remove-file = "";
+            }
+            ModalBody {
+                Body {
+                    text: "Delete " + Plugins.remove-file + "? Its settings folder is kept.";
+                }
+            }
+            ModalFooter {
+                Button {
+                    text: "Cancel";
+                    clicked => {
+                        Plugins.remove-file = "";
+                    }
+                }
+                Button {
+                    text: "Remove";
+                    danger: true;
+                    clicked => {
+                        Plugins.confirm-remove();
                     }
                 }
             }

@@ -5,6 +5,7 @@ import { ChartPanel } from "dashboard.slint";
 import { Srv, Shell, ServerItem } from "state.slint";
 import { FilesTab } from "files.slint";
 import { BackupsTab } from "backups.slint";
+import { PluginsTab } from "plugins.slint";
 import { ServerSettingsTab } from "srvsettings.slint";
 
 component Box inherits Panel {
@@ -387,8 +388,8 @@ export component ServerPage inherits VerticalLayout {
         VerticalLayout {
             padding-bottom: 16px;
             Tabs {
-                labels: ["Console", "Files", "Backups", "Settings"];
-                ids: ["console", "files", "backups", "settings"];
+                labels: ["Console", "Files", "Backups", Srv.server.type-label == "Fabric" ? "Mods" : "Plugins", "Settings"];
+                ids: ["console", "files", "backups", "plugins", "settings"];
                 current: Shell.tab;
                 select(t) => {
                     Shell.open-server(Srv.server.id, t);
@@ -417,6 +418,9 @@ export component ServerPage inherits VerticalLayout {
             narrow: root.narrow;
         }
         if Shell.tab == "backups": BackupsTab {
+            narrow: root.narrow;
+        }
+        if Shell.tab == "plugins": PluginsTab {
             narrow: root.narrow;
         }
         if Shell.tab == "settings": ServerSettingsTab {

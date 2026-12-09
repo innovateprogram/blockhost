@@ -19,6 +19,7 @@ pub enum JobFor {
     Update,
     BhUpdate,
     Crossplay,
+    Plugins,
 }
 
 const TEXT_EXT: &[&str] = &[
@@ -86,6 +87,13 @@ impl crate::app::Ctl {
                             b.set_job_status(status.into());
                             b.set_job_log(text.into());
                         }
+                        JobFor::Plugins => {
+                            let b = ui.global::<Plugins>();
+                            b.set_has_job(true);
+                            b.set_job_title(t.into());
+                            b.set_job_status(status.into());
+                            b.set_job_log(text.into());
+                        }
                         JobFor::Crossplay => {
                             let b = ui.global::<SrvSet>();
                             b.set_cross_has_job(true);
@@ -118,6 +126,7 @@ impl crate::app::Ctl {
                         match target {
                             JobFor::Backups => c.backups_reload(),
                             JobFor::Crossplay => c.load_crossplay(),
+                            JobFor::Plugins => c.plugins_reload(true),
                             JobFor::Extract => {
                                 let p = c.st.lock().unwrap().files_path.clone();
                                 c.files_load(p);

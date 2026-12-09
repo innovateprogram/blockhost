@@ -33,6 +33,7 @@ pub struct St {
     pub task_log_text: HashMap<String, String>,
     pub task_edit: crate::tasks::TaskEdit,
     pub ddns: crate::ddns::DdnsForm,
+    pub plugins: crate::plugins::PluginState,
     pub client: Option<Client>,
     pub key: String,
     pub name: String,
@@ -787,6 +788,7 @@ impl Ctl {
         match tab.as_str() {
             "files" => self.files_load(String::new()),
             "backups" => self.backups_open(),
+            "plugins" => self.plugins_open(),
             "settings" => self.srvset_open(),
             _ => self.console_open(),
         }

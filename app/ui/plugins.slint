@@ -1,0 +1,263 @@
+import { Theme, H2, Small } from "theme.slint";
+import { Button, ErrorBox, Toggle, TextField } from "widgets.slint";
+import { JobLog } from "views.slint";
+import { Section } from "backups.slint";
+import { Plugins, Srv, PluginItem, PluginHitItem } from "state.slint";
+
+component Empty inherits Rectangle {
+    in property <string> text;
+    height: 84px;
+    border-width: 2px;
+    border-color: Theme.border;
+    Text {
+        text: root.text;
+        color: Theme.muted;
+    }
+}
+
+component InstalledRow inherits Rectangle {
+    in property <PluginItem> item;
+    height: rl.preferred-height;
+    rl := HorizontalLayout {
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 12px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            alignment: center;
+            Text {
+                text: root.item.title;
+                font-weight: 700;
+                font-size: 14px;
+                color: root.item.enabled ? Theme.text : Theme.muted;
+                overflow: elide;
+            }
+            Text {
+                text: root.item.detail;
+                font-family: Theme.mono;
+                font-size: 12px;
+                color: Theme.muted;
+                overflow: elide;
+            }
+            if root.item.latest != "": Text {
+                text: "Update available: " + root.item.latest;
+                font-size: 12px;
+                font-weight: 600;
+                color: Theme.accent;
+            }
+        }
+        if root.item.latest != "": VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Update";
+                tiny: true;
+                enabled: Srv.server.task == "";
+                clicked => {
+                    Plugins.update(root.item.file);
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Toggle {
+                checked: root.item.enabled;
+                label: "Enabled";
+                toggled(v) => {
+                    Plugins.toggle(root.item.file, v);
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Remove";
+                tiny: true;
+                ghost: true;
+                danger: true;
+                clicked => {
+                    Plugins.ask-remove(root.item.file);
+                }
+            }
+        }
+    }
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.border;
+    }
+}
+
+component HitRow inherits Rectangle {
+    in property <PluginHitItem> item;
+    height: hl.preferred-height;
+    hl := HorizontalLayout {
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 12px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text {
+                text: root.item.title;
+                font-weight: 700;
+                font-size: 14px;
+                color: Theme.text;
+                overflow: elide;
+            }
+            Text {
+                text: root.item.detail;
+                font-size: 12px;
+                color: Theme.muted;
+                overflow: elide;
+            }
+            Text {
+                text: root.item.desc;
+                font-size: 13px;
+                color: Theme.text;
+                wrap: word-wrap;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            if root.item.installed: Text {
+                text: "Installed";
+                font-size: 12px;
+                color: Theme.muted;
+            }
+            if !root.item.installed: Button {
+                text: "Install";
+                tiny: true;
+                primary: true;
+                enabled: Srv.server.task == "";
+                clicked => {
+                    Plugins.install(root.item.id);
+                }
+            }
+        }
+    }
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.border;
+    }
+}
+
+component Installed inherits Section {
+    HorizontalLayout {
+        H2 {
+            text: "INSTALLED " + (Plugins.word == "mod" ? "MODS" : "PLUGINS");
+            horizontal-stretch: 1;
+        }
+        if Plugins.update-count > 0: Button {
+            text: "Update all (" + Plugins.update-count + ")";
+            primary: true;
+            small: true;
+            enabled: Srv.server.task == "";
+            clicked => {
+                Plugins.update("");
+            }
+        }
+    }
+    Small {
+        text: "Files in the " + Plugins.dir + " folder. Changes apply when the server restarts.";
+    }
+    if Plugins.error != "": ErrorBox {
+        text: Plugins.error;
+    }
+    if Plugins.lookup-error != "": Small {
+        text: "Could not check Modrinth for names and updates: " + Plugins.lookup-error;
+    }
+    if Plugins.has-job: JobLog {
+        title: Plugins.job-title;
+        status: Plugins.job-status;
+        log: Plugins.job-log;
+    }
+    if Plugins.loaded && Plugins.items.length == 0: Empty {
+        text: "No " + Plugins.word + "s yet.";
+    }
+    if !Plugins.loaded: Small {
+        text: "Loading...";
+    }
+    VerticalLayout {
+        for p in Plugins.items: InstalledRow {
+            item: p;
+        }
+    }
+}
+
+component Browse inherits Section {
+    H2 {
+        text: "FIND " + (Plugins.word == "mod" ? "MODS" : "PLUGINS");
+    }
+    Small {
+        text: "From Modrinth, showing " + Plugins.word + "s made for Minecraft " + Plugins.minecraft + ". Anything they need is installed with them.";
+    }
+    TextField {
+        text: Plugins.query;
+        placeholder: "Search Modrinth";
+        edited(t) => {
+            Plugins.query = t;
+            Plugins.search(t);
+        }
+        accepted => {
+            Plugins.search(Plugins.query);
+        }
+    }
+    if Plugins.search-error != "": ErrorBox {
+        text: Plugins.search-error;
+    }
+    VerticalLayout {
+        for h in Plugins.hits: HitRow {
+            item: h;
+        }
+    }
+    if Plugins.searching: Small {
+        text: "Searching...";
+    }
+    if !Plugins.searching && Plugins.hits.length == 0: Empty {
+        text: "Nothing found.";
+    }
+    if !Plugins.searching && Plugins.has-more: HorizontalLayout {
+        alignment: start;
+        Button {
+            text: "Show more";
+            small: true;
+            clicked => {
+                Plugins.more();
+            }
+        }
+    }
+}
+
+export component PluginsTab inherits VerticalLayout {
+    in property <bool> narrow;
+    alignment: start;
+    if Plugins.loaded && !Plugins.available: Section {
+        H2 {
+            text: "PLUGINS AND MODS";
+        }
+        Small {
+            text: Plugins.reason;
+        }
+    }
+    if Plugins.available && !root.narrow: HorizontalLayout {
+        spacing: 16px;
+        alignment: stretch;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: start;
+            Installed { }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: start;
+            Browse { }
+        }
+    }
+    if Plugins.available && root.narrow: VerticalLayout {
+        spacing: 16px;
+        Installed { }
+        Browse { }
+    }
+}

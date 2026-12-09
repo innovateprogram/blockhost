@@ -1,6 +1,6 @@
 import { api, setUnauthorizedHandler, type AuthState, type HostStats, type Server } from "./api";
 
-export type ServerTab = "console" | "files" | "backups" | "settings";
+export type ServerTab = "console" | "files" | "backups" | "plugins" | "settings";
 
 export type Route =
   | { name: "dashboard" }
@@ -10,7 +10,7 @@ export type Route =
   | { name: "settings" }
   | { name: "server"; id: string; tab: ServerTab };
 
-const tabs: ServerTab[] = ["console", "files", "backups", "settings"];
+const tabs: ServerTab[] = ["console", "files", "backups", "plugins", "settings"];
 
 function parseRoute(): Route {
   const h = location.hash.replace(/^#\/?/, "");

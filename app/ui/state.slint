@@ -353,6 +353,52 @@ export global Files {
     callback save-editor();
 }
 
+export struct PluginItem {
+    file: string,
+    title: string,
+    detail: string,
+    enabled: bool,
+    latest: string,
+}
+
+export struct PluginHitItem {
+    id: string,
+    title: string,
+    detail: string,
+    desc: string,
+    installed: bool,
+}
+
+export global Plugins {
+    in property <bool> loaded;
+    in property <bool> available: true;
+    in property <string> word: "plugin";
+    in property <string> reason;
+    in property <string> dir;
+    in property <string> minecraft;
+    in property <[PluginItem]> items;
+    in property <int> update-count;
+    in property <string> error;
+    in property <string> lookup-error;
+    in property <[PluginHitItem]> hits;
+    in property <bool> has-more;
+    in property <bool> searching;
+    in property <string> search-error;
+    in-out property <string> query;
+    in property <bool> has-job;
+    in property <string> job-title;
+    in property <string> job-status;
+    in property <string> job-log;
+    in-out property <string> remove-file;
+    callback search(string);
+    callback more();
+    callback install(string);
+    callback update(string);
+    callback toggle(string, bool);
+    callback ask-remove(string);
+    callback confirm-remove();
+}
+
 export global Backups {
     in property <[BackupItem]> items;
     in property <string> error;

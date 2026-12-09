@@ -10,6 +10,7 @@ mod discovery;
 mod fmt;
 mod model;
 mod pages;
+mod plugins;
 mod selfupdate;
 mod platform;
 mod store;
@@ -399,6 +400,15 @@ fn wire(ui: &AppWindow, c: &C) {
     t.on_reconnect(cb!(c; => c.open_terminal()));
     t.on_paste(cb!(c; => c.term_paste()));
     t.on_scroll(cb!(c; n => c.term_scroll(n)));
+
+    let pl = ui.global::<Plugins>();
+    pl.on_search(cb!(c; q => c.plugins_search(q.to_string(), 0, true)));
+    pl.on_more(cb!(c; => c.plugins_more()));
+    pl.on_install(cb!(c; id => c.plugins_job("install", id.to_string())));
+    pl.on_update(cb!(c; f => c.plugins_job("update", f.to_string())));
+    pl.on_toggle(cb!(c; f, v => c.plugins_toggle(f.to_string(), v)));
+    pl.on_ask_remove(cb!(c; f => c.ui(move |ui| ui.global::<Plugins>().set_remove_file(f))));
+    pl.on_confirm_remove(cb!(c; => c.plugins_remove()));
 
     let dn = ui.global::<Ddns>();
     dn.on_select(cb!(c; i => c.ddns_select(i)));
