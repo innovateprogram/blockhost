@@ -264,6 +264,29 @@ func (g *Gateway) DeletePortMapping(ctx context.Context, port int, proto string)
 	return err
 }
 
+type Mapping struct {
+	Client  string
+	Port    int
+	Enabled bool
+}
+
+func (g *Gateway) PortMapping(ctx context.Context, port int, proto string) (*Mapping, error) {
+	out, err := g.call(ctx, "GetSpecificPortMappingEntry", [][2]string{
+		{"NewRemoteHost", ""},
+		{"NewExternalPort", strconv.Itoa(port)},
+		{"NewProtocol", proto},
+	})
+	if err != nil {
+		return nil, err
+	}
+	m := &Mapping{Client: out["NewInternalClient"], Enabled: out["NewEnabled"] != "0"}
+	m.Port, _ = strconv.Atoi(out["NewInternalPort"])
+	if net.ParseIP(m.Client) == nil {
+		return nil, errors.New("the router did not say where the port goes")
+	}
+	return m, nil
+}
+
 func Shared(ip string) bool {
 	a := net.ParseIP(ip)
 	if a == nil {

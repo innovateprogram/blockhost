@@ -3,6 +3,7 @@ package servers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net"
 	"sync"
@@ -171,9 +172,22 @@ func (m *Manager) syncPublic(ctx context.Context) {
 			err = gw.AddPortMapping(dctx, port, "TCP", desc, 0)
 		}
 		if err != nil {
-			st.State = "failed"
-			st.Error = "Your router did not open the port: " + err.Error()
 			delete(mapped, id)
+			st.State = "failed"
+			st.Error = "Your router did not open the port: " + err.Error() + "."
+			if ex, lerr := gw.PortMapping(dctx, port, "TCP"); lerr == nil {
+				switch {
+				case ex.Client == gw.LocalIP && ex.Port == port && ex.Enabled:
+					st.State = "open"
+					st.Error = "Your router already forwards this port to this server, so BlockHost left that rule as it is."
+				case ex.Client == gw.LocalIP && ex.Port == port:
+					st.Error = fmt.Sprintf("Your router has a rule for port %d pointing to this server, but it is turned off. Turn it on in your router's settings.", port)
+				default:
+					st.Error = fmt.Sprintf("Your router already forwards port %d to another device (%s:%d). Change that rule to point to %s, or give this server a different port.", port, ex.Client, ex.Port, gw.LocalIP)
+				}
+			} else {
+				st.Error += fmt.Sprintf(" If you have already forwarded port %d to %s in your router's settings, players can already join and you can turn this off.", port, gw.LocalIP)
+			}
 		} else {
 			st.State = "open"
 			if extErr != nil {

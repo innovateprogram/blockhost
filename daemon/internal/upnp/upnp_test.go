@@ -39,6 +39,11 @@ func fakeRouter(t *testing.T, mappings map[string]string, refuse bool) *httptest
 		case strings.Contains(action, "#AddPortMapping"):
 			mappings["add"] = string(body)
 			io.WriteString(w, `<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:AddPortMappingResponse xmlns:u="urn:schemas-upnp-org:service:WANIPConnection:1"/></s:Body></s:Envelope>`)
+		case strings.Contains(action, "#GetSpecificPortMappingEntry") && mappings["existing"] != "":
+			io.WriteString(w, `<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:GetSpecificPortMappingEntryResponse xmlns:u="urn:schemas-upnp-org:service:WANIPConnection:1"><NewInternalPort>25565</NewInternalPort><NewInternalClient>`+mappings["existing"]+`</NewInternalClient><NewEnabled>1</NewEnabled><NewPortMappingDescription>AllForOne</NewPortMappingDescription><NewLeaseDuration>0</NewLeaseDuration></u:GetSpecificPortMappingEntryResponse></s:Body></s:Envelope>`)
+		case strings.Contains(action, "#GetSpecificPortMappingEntry"):
+			w.WriteHeader(http.StatusInternalServerError)
+			io.WriteString(w, `<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns="urn:schemas-upnp-org:control-1-0"><errorCode>714</errorCode><errorDescription>NoSuchEntryInArray</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>`)
 		default:
 			w.WriteHeader(http.StatusInternalServerError)
 		}
@@ -85,6 +90,25 @@ func TestFault(t *testing.T) {
 	f, ok := err.(*Fault)
 	if !ok || f.Code != 725 || f.Description != "OnlyPermanentLeasesSupported" {
 		t.Fatalf("fault %#v", err)
+	}
+}
+
+func TestPortMapping(t *testing.T) {
+	m := map[string]string{}
+	srv := fakeRouter(t, m, true)
+	defer srv.Close()
+	ctx := context.Background()
+	g, err := FromDescription(ctx, srv.URL+"/desc.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.PortMapping(ctx, 25565, "TCP"); err == nil {
+		t.Fatal("expected no entry")
+	}
+	m["existing"] = "192.168.0.30"
+	ex, err := g.PortMapping(ctx, 25565, "TCP")
+	if err != nil || ex.Client != "192.168.0.30" || ex.Port != 25565 || !ex.Enabled {
+		t.Fatalf("mapping %+v %v", ex, err)
 	}
 }
 
