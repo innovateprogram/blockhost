@@ -6,6 +6,7 @@ export type Route =
   | { name: "dashboard" }
   | { name: "new" }
   | { name: "terminal" }
+  | { name: "tasks" }
   | { name: "settings" }
   | { name: "server"; id: string; tab: ServerTab };
 
@@ -16,6 +17,7 @@ function parseRoute(): Route {
   const parts = h.split("/").filter(Boolean);
   if (parts[0] === "new") return { name: "new" };
   if (parts[0] === "terminal") return { name: "terminal" };
+  if (parts[0] === "tasks") return { name: "tasks" };
   if (parts[0] === "settings") return { name: "settings" };
   if (parts[0] === "servers" && parts[1]) {
     const tab = tabs.includes(parts[2] as ServerTab) ? (parts[2] as ServerTab) : "console";

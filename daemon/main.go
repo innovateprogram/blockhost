@@ -26,6 +26,7 @@ import (
 	"blockhost/daemon/internal/stats"
 	"blockhost/daemon/internal/store"
 	"blockhost/daemon/internal/system"
+	"blockhost/daemon/internal/tasks"
 	"blockhost/daemon/internal/tlscert"
 	"blockhost/daemon/internal/update"
 	"blockhost/daemon/internal/wifisetup"
@@ -141,6 +142,12 @@ func main() {
 		}
 	}
 
+	tm, err := tasks.New(dir, mgr)
+	if err != nil {
+		log.Fatalf("load tasks: %v", err)
+	}
+	go tm.Run(bg)
+
 	up := update.New(version, dir)
 	up.CanRun = func() bool {
 		return system.IsRoot() && system.HasSystemd() && strings.HasPrefix(os.Args[0], "/usr/bin/")
@@ -153,6 +160,7 @@ func main() {
 	go up.Run(bg)
 
 	a := &api.API{
+		Tasks:       tm,
 		Updater:     up,
 		Version:     version,
 		DataDir:     dir,

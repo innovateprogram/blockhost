@@ -106,6 +106,57 @@ pub struct AuthState {
     pub version: String,
 }
 
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct TaskStep {
+    pub kind: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub server: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub command: String,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub seconds: i64,
+}
+
+fn is_zero(v: &i64) -> bool {
+    *v == 0
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct TaskSchedule {
+    pub kind: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub time: String,
+    pub days: Vec<i32>,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub every: i64,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct TaskRun {
+    pub started: String,
+    pub finished: Option<String>,
+    pub status: String,
+    pub error: String,
+    pub log: Vec<String>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Task {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+    pub keep_going: bool,
+    pub schedule: TaskSchedule,
+    pub steps: Vec<TaskStep>,
+    pub last_run: Option<TaskRun>,
+    pub next: Option<String>,
+    pub running: bool,
+}
+
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(default)]
 pub struct BlockHostRelease {

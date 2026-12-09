@@ -1,0 +1,397 @@
+import { Theme, H1, Small } from "theme.slint";
+import { Button, Panel, ErrorBox, Toggle, Field, Select, TextField, Checkbox, ChoiceSeg, Modal, ModalBody, ModalFooter, Scroller } from "widgets.slint";
+import { Tasks } from "state.slint";
+
+component TaskCard inherits Panel {
+    in property <int> index;
+    property <length> pad: 20px;
+    height: col.preferred-height + 4px;
+    col := VerticalLayout {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        padding: root.pad;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 10px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 12px;
+                    height: 12px;
+                    border-width: 2px;
+                    border-color: Tasks.items[root.index].status == "run" ? Theme.warn : Tasks.items[root.index].status == "ok" ? Theme.accent : Tasks.items[root.index].status == "bad" ? Theme.danger : Theme.muted;
+                    background: Tasks.items[root.index].status == "" ? transparent : self.border-color;
+                }
+            }
+            Text {
+                text: Tasks.items[root.index].name;
+                font-weight: 700;
+                font-size: 15px;
+                color: Theme.text;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            Toggle {
+                checked: Tasks.items[root.index].enabled;
+                label: "Schedule for " + Tasks.items[root.index].name;
+                toggled(v) => {
+                    Tasks.set-enabled(Tasks.items[root.index].id, v);
+                }
+            }
+        }
+        Text {
+            text: Tasks.items[root.index].meta;
+            font-family: Theme.mono;
+            font-size: 12px;
+            color: Tasks.items[root.index].status == "bad" ? Theme.danger : Theme.muted;
+            wrap: word-wrap;
+        }
+        Text {
+            text: Tasks.items[root.index].steps;
+            font-family: Theme.mono;
+            font-size: 12px;
+            color: Theme.text;
+            wrap: word-wrap;
+        }
+        if Tasks.items[root.index].error != "": ErrorBox {
+            text: Tasks.items[root.index].error;
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            if Tasks.items[root.index].running: Button {
+                text: "Stop";
+                small: true;
+                danger: true;
+                clicked => {
+                    Tasks.stop(Tasks.items[root.index].id);
+                }
+            }
+            if !Tasks.items[root.index].running: Button {
+                text: "Run now";
+                small: true;
+                clicked => {
+                    Tasks.run(Tasks.items[root.index].id);
+                }
+            }
+            Button {
+                text: "Edit";
+                small: true;
+                clicked => {
+                    Tasks.edit(Tasks.items[root.index].id);
+                }
+            }
+            if Tasks.items[root.index].has-log: Button {
+                text: Tasks.items[root.index].log-open ? "Hide log" : "Log";
+                small: true;
+                clicked => {
+                    Tasks.toggle-log(Tasks.items[root.index].id);
+                }
+            }
+            Button {
+                text: "Delete";
+                small: true;
+                danger: true;
+                enabled: !Tasks.items[root.index].running;
+                clicked => {
+                    Tasks.ask-delete(Tasks.items[root.index].id);
+                }
+            }
+        }
+        if Tasks.items[root.index].log-open: Rectangle {
+            background: Theme.terminal-bg;
+            border-width: 2px;
+            border-color: Theme.border;
+            height: min(260px, logt.preferred-height + 20px);
+            clip: true;
+            logt := Text {
+                x: 10px;
+                y: min(10px, parent.height - self.height - 10px);
+                width: parent.width - 20px;
+                text: Tasks.items[root.index].log;
+                font-family: Theme.mono;
+                font-size: 11px;
+                color: Theme.text;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+export component TasksPage inherits VerticalLayout {
+    in property <bool> narrow;
+    spacing: 16px;
+    HorizontalLayout {
+        spacing: 16px;
+        H1 {
+            text: "Scheduled tasks";
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: "New task";
+                primary: true;
+                clicked => {
+                    Tasks.new-task();
+                }
+            }
+        }
+    }
+    Small {
+        text: "A task runs its steps in order: Minecraft console commands, terminal commands, waits, starts, stops, restarts and backups. Any number of tasks can run at the same time. Times use the server's timezone.";
+    }
+    if Tasks.error != "": ErrorBox {
+        text: Tasks.error;
+    }
+    if Tasks.loaded && Tasks.items.length == 0: Panel {
+        height: emp.preferred-height + 4px;
+        emp := VerticalLayout {
+            x: 2px;
+            y: 2px;
+            width: parent.width - 4px;
+            padding: 20px;
+            spacing: 6px;
+            Text {
+                text: "No tasks yet.";
+                color: Theme.text;
+                font-size: 14px;
+            }
+            Small {
+                text: "For example: warn players, wait 5 minutes, then restart the server every night at 04:00.";
+            }
+        }
+    }
+    for t[i] in Tasks.items: TaskCard {
+        index: i;
+    }
+}
+
+component StepRow inherits Rectangle {
+    in property <int> index;
+    border-width: 2px;
+    border-color: Theme.border;
+    height: row.preferred-height + 4px;
+    row := HorizontalLayout {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        padding: 8px;
+        spacing: 8px;
+        Text {
+            text: root.index + 1;
+            font-family: Theme.mono;
+            color: Theme.muted;
+            width: 20px;
+            vertical-alignment: center;
+        }
+        Select {
+            width: 230px;
+            compact: true;
+            options: Tasks.kind-labels;
+            current-index: Tasks.steps[root.index].kind;
+            selected(k) => {
+                Tasks.set-step-kind(root.index, k);
+            }
+        }
+        if Tasks.steps[root.index].needs-server: Select {
+            width: 180px;
+            compact: true;
+            options: Tasks.server-names;
+            empty-text: "No servers";
+            current-index: Tasks.steps[root.index].server;
+            selected(s) => {
+                Tasks.set-step-server(root.index, s);
+            }
+        }
+        if Tasks.steps[root.index].has-text: TextField {
+            horizontal-stretch: 1;
+            compact: true;
+            mono: true;
+            text: Tasks.steps[root.index].command;
+            placeholder: Tasks.steps[root.index].placeholder;
+            edited(t) => {
+                Tasks.set-step-command(root.index, t);
+            }
+        }
+        if Tasks.steps[root.index].is-wait: HorizontalLayout {
+            spacing: 8px;
+            horizontal-stretch: 1;
+            TextField {
+                width: 100px;
+                compact: true;
+                mono: true;
+                text: Tasks.steps[root.index].seconds;
+                edited(t) => {
+                    Tasks.set-step-seconds(root.index, t);
+                }
+            }
+            Small {
+                text: "seconds";
+                vertical-alignment: center;
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+        }
+        if !Tasks.steps[root.index].has-text && !Tasks.steps[root.index].is-wait: Rectangle {
+            horizontal-stretch: 1;
+        }
+        Button {
+            text: "↑";
+            small: true;
+            enabled: root.index > 0;
+            clicked => {
+                Tasks.move-step(root.index, -1);
+            }
+        }
+        Button {
+            text: "↓";
+            small: true;
+            enabled: root.index < Tasks.steps.length - 1;
+            clicked => {
+                Tasks.move-step(root.index, 1);
+            }
+        }
+        Button {
+            text: "✕";
+            small: true;
+            danger: true;
+            clicked => {
+                Tasks.remove-step(root.index);
+            }
+        }
+    }
+}
+
+export component TaskEditor inherits Modal {
+    title: Tasks.edit-id == "" ? "New task" : "Edit task";
+    wide: true;
+    close => {
+        if (!Tasks.saving) {
+            Tasks.editing = false;
+        }
+    }
+    sc := Scroller {
+        vertical-stretch: 1;
+        content-height: body.preferred-height;
+        body := ModalBody {
+            width: sc.inner-width;
+            Field {
+                label: "Name";
+                TextField {
+                    text <=> Tasks.name;
+                    placeholder: "Nightly restart";
+                }
+            }
+            Field {
+                label: "When";
+                HorizontalLayout {
+                    alignment: start;
+                    ChoiceSeg {
+                        labels: ["At a time", "Repeat", "Only by hand"];
+                        current: Tasks.sched;
+                        select(i) => {
+                            Tasks.sched = i;
+                        }
+                    }
+                }
+            }
+            if Tasks.sched == 0: HorizontalLayout {
+                spacing: 16px;
+                alignment: start;
+                Field {
+                    label: "Time (HH:MM)";
+                    width: 140px;
+                    TextField {
+                        text <=> Tasks.time;
+                        mono: true;
+                        placeholder: "04:00";
+                    }
+                }
+                Field {
+                    label: "Days (none picked = every day)";
+                    HorizontalLayout {
+                        spacing: 4px;
+                        for d[i] in ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]: Button {
+                            text: d;
+                            small: true;
+                            primary: Tasks.days[i];
+                            clicked => {
+                                Tasks.toggle-day(i);
+                            }
+                        }
+                    }
+                }
+            }
+            if Tasks.sched == 1: Field {
+                label: "Every (minutes)";
+                width: 200px;
+                TextField {
+                    text <=> Tasks.every;
+                    mono: true;
+                }
+            }
+            Field {
+                label: "Steps, run in order";
+                VerticalLayout {
+                    spacing: 8px;
+                    for s[i] in Tasks.steps: StepRow {
+                        index: i;
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        Button {
+                            text: "Add step";
+                            small: true;
+                            enabled: Tasks.steps.length < 50;
+                            clicked => {
+                                Tasks.add-step();
+                            }
+                        }
+                    }
+                }
+            }
+            if Tasks.has-shell: Small {
+                text: "Terminal commands run as root on the server, like the Terminal page. They are stopped after 30 minutes.";
+            }
+            Checkbox {
+                text: "Keep going if a step fails";
+                checked: Tasks.keep-going;
+                toggled(v) => {
+                    Tasks.keep-going = v;
+                }
+            }
+            Checkbox {
+                text: "Run on schedule";
+                checked: Tasks.run-enabled;
+                toggled(v) => {
+                    Tasks.run-enabled = v;
+                }
+            }
+            if Tasks.edit-error != "": ErrorBox {
+                text: Tasks.edit-error;
+            }
+        }
+    }
+    ModalFooter {
+        Button {
+            text: "Cancel";
+            enabled: !Tasks.saving;
+            clicked => {
+                Tasks.editing = false;
+            }
+        }
+        Button {
+            text: Tasks.saving ? "Saving..." : "Save task";
+            primary: true;
+            enabled: !Tasks.saving;
+            clicked => {
+                Tasks.save();
+            }
+        }
+    }
+}

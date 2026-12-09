@@ -1,15 +1,16 @@
 import { Theme, H3, Small, Body, FieldLabel } from "theme.slint";
 import { Util, Button, TextField, Field, Checkbox, Modal, ModalBody, ModalFooter, Scroller, Brand, ErrorBox, LinkText } from "widgets.slint";
 import { JobLog } from "views.slint";
-import { Shell, Auth, Connect, Wifi, Dash, NewSrv, Srv, Files, Backups, SrvSet, Term, Sys, Ts, Upd } from "state.slint";
+import { Shell, Auth, Connect, Wifi, Dash, NewSrv, Srv, Files, Backups, SrvSet, Term, Sys, Ts, Upd, Tasks } from "state.slint";
 import { BootScreen, AuthScreen, WifiScreen, ConnectScreen } from "auth.slint";
 import { DashboardPage } from "dashboard.slint";
 import { NewServerPage } from "newserver.slint";
 import { ServerPage } from "server.slint";
 import { TerminalPage } from "terminal.slint";
 import { SettingsPage } from "settings.slint";
+import { TasksPage, TaskEditor } from "tasks.slint";
 
-export { Theme, Util, Shell, Auth, Connect, Wifi, Dash, NewSrv, Srv, Files, Backups, SrvSet, Term, Sys, Ts, Upd }
+export { Theme, Util, Shell, Auth, Connect, Wifi, Dash, NewSrv, Srv, Files, Backups, SrvSet, Term, Sys, Ts, Upd, Tasks }
 
 component NavLink inherits Rectangle {
     in property <string> text;
@@ -72,6 +73,16 @@ component TopBar inherits Rectangle {
                     active: Shell.page == "dashboard" || Shell.page == "new" || Shell.page == "server";
                     clicked => {
                         Shell.navigate("dashboard");
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                NavLink {
+                    text: "Tasks";
+                    active: Shell.page == "tasks";
+                    clicked => {
+                        Shell.navigate("tasks");
                     }
                 }
             }
@@ -245,6 +256,9 @@ export component AppWindow inherits Window {
                         }
                         if Shell.page == "terminal": TerminalPage {
                             view-height: root.height;
+                        }
+                        if Shell.page == "tasks": TasksPage {
+                            narrow: root.narrow;
                         }
                         if Shell.page == "settings": SettingsPage {
                             narrow: root.narrow;
@@ -467,6 +481,33 @@ export component AppWindow inherits Window {
                     danger: true;
                     clicked => {
                         Backups.confirm();
+                    }
+                }
+            }
+        }
+        if Tasks.editing: TaskEditor { }
+        if Tasks.delete-id != "": Modal {
+            title: "Delete task";
+            close => {
+                Tasks.delete-id = "";
+            }
+            ModalBody {
+                Body {
+                    text: "Delete " + Tasks.delete-name + "? This cannot be undone.";
+                }
+            }
+            ModalFooter {
+                Button {
+                    text: "Cancel";
+                    clicked => {
+                        Tasks.delete-id = "";
+                    }
+                }
+                Button {
+                    text: "Delete";
+                    danger: true;
+                    clicked => {
+                        Tasks.delete();
                     }
                 }
             }

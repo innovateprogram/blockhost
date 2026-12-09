@@ -6,6 +6,7 @@
   import ServerPage from "./routes/ServerPage.svelte";
   import Terminal from "./routes/Terminal.svelte";
   import Settings from "./routes/Settings.svelte";
+  import Tasks from "./routes/Tasks.svelte";
   import AuthScreen from "./routes/AuthScreen.svelte";
 
   onMount(loadAuth);
@@ -24,6 +25,7 @@
   </a>
   <nav>
     <a href="#/" class:active={app.route.name === "dashboard" || app.route.name === "new" || app.route.name === "server"}>Servers</a>
+    <a href="#/tasks" class:active={app.route.name === "tasks"}>Tasks</a>
     <a href="#/terminal" class:active={app.route.name === "terminal"}>Terminal</a>
     <a href="#/settings" class:active={app.route.name === "settings"}>Settings</a>
   </nav>
@@ -46,6 +48,8 @@
     <NewServer />
   {:else if app.route.name === "terminal"}
     <Terminal />
+  {:else if app.route.name === "tasks"}
+    <Tasks />
   {:else if app.route.name === "settings"}
     <Settings />
   {:else if app.route.name === "server"}

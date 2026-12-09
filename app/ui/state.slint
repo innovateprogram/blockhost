@@ -446,6 +446,71 @@ export global Term {
     in property <int> scrollback;
 }
 
+export struct TaskItem {
+    id: string,
+    name: string,
+    enabled: bool,
+    running: bool,
+    status: string,
+    meta: string,
+    steps: string,
+    error: string,
+    has-log: bool,
+    log-open: bool,
+    log: string,
+}
+
+export struct TaskStepItem {
+    kind: int,
+    server: int,
+    command: string,
+    seconds: string,
+    needs-server: bool,
+    has-text: bool,
+    is-wait: bool,
+    placeholder: string,
+}
+
+export global Tasks {
+    in property <bool> loaded;
+    in property <string> error;
+    in property <[TaskItem]> items;
+    in property <[string]> kind-labels;
+    in property <[string]> server-names;
+    in-out property <bool> editing;
+    in property <string> edit-id;
+    in-out property <string> name;
+    in-out property <int> sched;
+    in-out property <string> time;
+    in property <[bool]> days;
+    in-out property <string> every;
+    in-out property <bool> keep-going;
+    in-out property <bool> run-enabled;
+    in property <[TaskStepItem]> steps;
+    in property <bool> has-shell;
+    in property <string> edit-error;
+    in property <bool> saving;
+    in-out property <string> delete-id;
+    in property <string> delete-name;
+    callback new-task();
+    callback edit(string);
+    callback save();
+    callback run(string);
+    callback stop(string);
+    callback ask-delete(string);
+    callback delete();
+    callback set-enabled(string, bool);
+    callback toggle-log(string);
+    callback add-step();
+    callback remove-step(int);
+    callback move-step(int, int);
+    callback set-step-kind(int, int);
+    callback set-step-server(int, int);
+    callback set-step-command(int, string);
+    callback set-step-seconds(int, string);
+    callback toggle-day(int);
+}
+
 export global Upd {
     in property <bool> loaded;
     in property <string> current;

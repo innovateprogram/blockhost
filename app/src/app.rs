@@ -28,6 +28,10 @@ pub enum ConsoleMsg {
 #[derive(Default)]
 pub struct St {
     pub app_release: Option<crate::selfupdate::AppRelease>,
+    pub tasks: Vec<Task>,
+    pub task_logs: HashSet<String>,
+    pub task_log_text: HashMap<String, String>,
+    pub task_edit: crate::tasks::TaskEdit,
     pub client: Option<Client>,
     pub key: String,
     pub name: String,
@@ -91,6 +95,7 @@ pub struct Ctl {
     pub term_dirty: AtomicBool,
     pub term_tx: Mutex<Option<UnboundedSender<Vec<u8>>>>,
     pub upload_tx: Mutex<Option<UnboundedSender<(String, String, std::path::PathBuf)>>>,
+    pub task_wake: Arc<tokio::sync::Notify>,
 }
 
 pub type C = Arc<Ctl>;
@@ -649,6 +654,7 @@ impl Ctl {
             "dashboard" => self.open_dashboard(),
             "new" => self.open_new(),
             "terminal" => self.open_terminal(),
+            "tasks" => self.open_tasks(),
             "settings" => self.open_settings(),
             _ => {}
         }

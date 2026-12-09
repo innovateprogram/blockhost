@@ -191,6 +191,9 @@ Everything except `/api/discover`, `/api/auth/state`, `/api/auth/login`, `/api/a
 | GET | `/api/terminal` | WebSocket PTY: binary frames, `{"t":"resize","cols","rows"}` |
 | GET | `/api/system/settings`, `/api/system/timezones` | system info |
 | PUT | `/api/system/{hostname,timezone,ssh,samba,display}` | system settings (root only); display is `{mode: "screen" or "headless"}`, ssh is `{enabled, port}` |
+| GET / POST | `/api/tasks` | scheduled tasks / create `{name, enabled, keepGoing, schedule: {kind: daily, time, days} or {kind: interval, every} or {kind: manual}, steps: [{kind: command, server, command} / {kind: shell, command} / {kind: wait, seconds} / {kind: start, stop, restart or backup, server}]}` |
+| GET / PUT / DELETE | `/api/tasks/{id}` | read (with the last run's log) / replace / delete |
+| POST | `/api/tasks/{id}/run`, `/api/tasks/{id}/stop` | run now / stop a running task |
 | GET | `/api/system/blockhost-update` | BlockHost version check `{current, latest, available, beta, canApply, checked, error}` |
 | POST | `/api/system/blockhost-update/check` | check GitHub Releases now |
 | PUT | `/api/system/blockhost-update/beta` | `{enabled}` also offer pre-releases |

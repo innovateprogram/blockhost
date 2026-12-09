@@ -158,6 +158,45 @@ export interface Service {
   enabled: boolean;
 }
 
+export interface TaskStep {
+  kind: "command" | "shell" | "wait" | "start" | "stop" | "restart" | "backup";
+  server?: string;
+  command?: string;
+  seconds?: number;
+}
+
+export interface TaskSchedule {
+  kind: "daily" | "interval" | "manual";
+  time?: string;
+  days?: number[];
+  every?: number;
+}
+
+export interface TaskInput {
+  name: string;
+  enabled: boolean;
+  keepGoing: boolean;
+  schedule: TaskSchedule;
+  steps: TaskStep[];
+}
+
+export interface TaskRun {
+  started: string;
+  finished?: string;
+  status: "running" | "done" | "failed" | "stopped";
+  error?: string;
+  trigger: string;
+  log: string[];
+}
+
+export interface Task extends TaskInput {
+  id: string;
+  created: string;
+  lastRun?: TaskRun;
+  next?: string;
+  running: boolean;
+}
+
 export interface BlockHostRelease {
   version: string;
   tag: string;
@@ -329,6 +368,13 @@ export const api = {
   timezones: () => request<string[]>("GET", "/api/system/timezones"),
   setHostname: (hostname: string) => request<SystemSettings>("PUT", "/api/system/hostname", { hostname }),
   setTimezone: (timezone: string) => request<SystemSettings>("PUT", "/api/system/timezone", { timezone }),
+  tasks: () => request<Task[]>("GET", "/api/tasks"),
+  task: (id: string) => request<Task>("GET", `/api/tasks/${enc(id)}`),
+  createTask: (t: TaskInput) => request<Task>("POST", "/api/tasks", t),
+  updateTask: (id: string, t: TaskInput) => request<Task>("PUT", `/api/tasks/${enc(id)}`, t),
+  deleteTask: (id: string) => request<void>("DELETE", `/api/tasks/${enc(id)}`),
+  runTask: (id: string) => request<Task>("POST", `/api/tasks/${enc(id)}/run`),
+  stopTask: (id: string) => request<Task>("POST", `/api/tasks/${enc(id)}/stop`),
   blockhostUpdate: () => request<UpdateStatus>("GET", "/api/system/blockhost-update"),
   blockhostCheck: () => request<UpdateStatus>("POST", "/api/system/blockhost-update/check"),
   blockhostBeta: (enabled: boolean) => request<UpdateStatus>("PUT", "/api/system/blockhost-update/beta", { enabled }),

@@ -23,10 +23,12 @@ import (
 	"blockhost/daemon/internal/stats"
 	"blockhost/daemon/internal/store"
 	"blockhost/daemon/internal/system"
+	"blockhost/daemon/internal/tasks"
 	"blockhost/daemon/internal/update"
 )
 
 type API struct {
+	Tasks       *tasks.Manager
 	Updater     *update.Updater
 	Version     string
 	DataDir     string
@@ -85,6 +87,13 @@ func (a *API) Handler() http.Handler {
 	priv("POST /api/system/tailscale/logout", a.tailscaleLogout)
 	priv("PUT /api/system/samba", a.setSamba)
 	priv("POST /api/system/update", a.systemUpdate)
+	priv("GET /api/tasks", a.listTasks)
+	priv("POST /api/tasks", a.createTask)
+	priv("GET /api/tasks/{id}", a.getTask)
+	priv("PUT /api/tasks/{id}", a.updateTask)
+	priv("DELETE /api/tasks/{id}", a.deleteTask)
+	priv("POST /api/tasks/{id}/run", a.runTask)
+	priv("POST /api/tasks/{id}/stop", a.stopTask)
 	priv("GET /api/system/blockhost-update", a.blockhostUpdate)
 	priv("POST /api/system/blockhost-update/check", a.blockhostCheck)
 	priv("PUT /api/system/blockhost-update/beta", a.blockhostBeta)

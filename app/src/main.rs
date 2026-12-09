@@ -12,6 +12,7 @@ mod pages;
 mod selfupdate;
 mod platform;
 mod store;
+mod tasks;
 mod term;
 mod text;
 mod view;
@@ -184,6 +185,7 @@ fn main() {
         term_dirty: AtomicBool::new(true),
         term_tx: Mutex::new(None),
         upload_tx: Mutex::new(None),
+        task_wake: Arc::new(tokio::sync::Notify::new()),
     });
 
     wire(&ui, &c);
@@ -395,6 +397,25 @@ fn wire(ui: &AppWindow, c: &C) {
     t.on_reconnect(cb!(c; => c.open_terminal()));
     t.on_paste(cb!(c; => c.term_paste()));
     t.on_scroll(cb!(c; n => c.term_scroll(n)));
+
+    let tk = ui.global::<Tasks>();
+    tk.on_new_task(cb!(c; => c.task_new()));
+    tk.on_edit(cb!(c; id => c.task_edit(id.to_string())));
+    tk.on_save(cb!(c; => c.task_save()));
+    tk.on_run(cb!(c; id => c.task_action("run", id.to_string(), false)));
+    tk.on_stop(cb!(c; id => c.task_action("stop", id.to_string(), false)));
+    tk.on_ask_delete(cb!(c; id => c.task_action("ask-delete", id.to_string(), false)));
+    tk.on_delete(cb!(c; => c.task_delete()));
+    tk.on_set_enabled(cb!(c; id, on => c.task_action("enabled", id.to_string(), on)));
+    tk.on_toggle_log(cb!(c; id => c.task_action("log", id.to_string(), false)));
+    tk.on_add_step(cb!(c; => c.task_step("add", 0, 0, String::new())));
+    tk.on_remove_step(cb!(c; i => c.task_step("remove", i, 0, String::new())));
+    tk.on_move_step(cb!(c; i, d => c.task_step("move", i, d, String::new())));
+    tk.on_set_step_kind(cb!(c; i, k => c.task_step("kind", i, k, String::new())));
+    tk.on_set_step_server(cb!(c; i, s => c.task_step("server", i, s, String::new())));
+    tk.on_set_step_command(cb!(c; i, t => c.task_step("command", i, 0, t.to_string())));
+    tk.on_set_step_seconds(cb!(c; i, t => c.task_step("seconds", i, 0, t.to_string())));
+    tk.on_toggle_day(cb!(c; d => c.task_step("day", 0, d, String::new())));
 
     let up = ui.global::<Upd>();
     up.on_check(cb!(c; => c.update_action("check")));
