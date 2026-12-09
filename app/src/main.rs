@@ -9,6 +9,7 @@ mod ddns;
 mod discovery;
 mod fmt;
 mod model;
+mod offsite;
 mod pages;
 mod plugins;
 mod selfupdate;
@@ -400,6 +401,13 @@ fn wire(ui: &AppWindow, c: &C) {
     t.on_reconnect(cb!(c; => c.open_terminal()));
     t.on_paste(cb!(c; => c.term_paste()));
     t.on_scroll(cb!(c; n => c.term_scroll(n)));
+
+    let os = ui.global::<Offsite>();
+    os.on_set_kind(cb!(c; i => c.offsite_set_kind(i)));
+    os.on_set_drive(cb!(c; i => c.offsite_set_drive(i)));
+    os.on_set_keep(cb!(c; i => c.offsite_set_keep(i)));
+    os.on_refresh(cb!(c; => c.offsite_refresh()));
+    os.on_save(cb!(c; => c.offsite_save()));
 
     let pl = ui.global::<Plugins>();
     pl.on_search(cb!(c; q => c.plugins_search(q.to_string(), 0, true)));

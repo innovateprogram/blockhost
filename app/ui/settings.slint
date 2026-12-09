@@ -3,7 +3,7 @@ import { Button, Panel, ErrorBox, WarnBox, OkText, Toggle, Field, Select, TextFi
 import { JobLog } from "views.slint";
 import { Section } from "backups.slint";
 import { WifiList } from "auth.slint";
-import { Sys, Ts, Upd, Ddns, Wifi, Shell, Msg, TokenItem } from "state.slint";
+import { Sys, Ts, Upd, Ddns, Offsite, Wifi, Shell, Msg, TokenItem } from "state.slint";
 
 component Note inherits VerticalLayout {
     in property <Msg> m;
@@ -533,6 +533,112 @@ component RemoteSection inherits Section {
     }
 }
 
+component OffsiteSection inherits Section {
+    H2 {
+        text: "BACKUP COPIES";
+    }
+    Small {
+        text: "After every backup, BlockHost copies it to a USB drive plugged into this server or to a shared folder on one of your PCs, so a broken disk does not take your worlds with it.";
+    }
+    Field {
+        label: "Copy backups to";
+        Select {
+            options: ["Nowhere (keep them on this server only)", "A USB drive on this server", "A shared folder on a PC"];
+            current-index: Offsite.kind-index;
+            enabled: !Sys.read-only && !Offsite.busy;
+            selected(i) => {
+                Offsite.set-kind(i);
+            }
+        }
+    }
+    if Offsite.kind-index == 1: Field {
+        label: "USB drive";
+        Select {
+            options: Offsite.drive-names;
+            current-index: Offsite.drive-index;
+            enabled: !Sys.read-only && !Offsite.busy;
+            selected(i) => {
+                Offsite.set-drive(i);
+            }
+        }
+    }
+    if Offsite.kind-index == 1: HorizontalLayout {
+        alignment: start;
+        Button {
+            text: "Refresh list";
+            small: true;
+            enabled: !Offsite.busy;
+            clicked => {
+                Offsite.refresh();
+            }
+        }
+    }
+    if Offsite.kind-index == 1: Small {
+        text: "Leave the drive plugged in. It is only opened while a copy is made. Drives formatted as exFAT, FAT32, NTFS or ext4 work.";
+    }
+    if Offsite.kind-index == 2: Field {
+        label: "Shared folder";
+        TextField {
+            text <=> Offsite.share;
+            placeholder: "\\\\DESKTOP-PC\\Backups";
+            enabled: !Sys.read-only && !Offsite.busy;
+        }
+    }
+    if Offsite.kind-index == 2: Field {
+        label: "User name on that PC";
+        TextField {
+            text <=> Offsite.username;
+            enabled: !Sys.read-only && !Offsite.busy;
+        }
+    }
+    if Offsite.kind-index == 2: Field {
+        label: "Password";
+        TextField {
+            text <=> Offsite.password;
+            password: true;
+            placeholder: Offsite.password-hint;
+            enabled: !Sys.read-only && !Offsite.busy;
+        }
+    }
+    if Offsite.kind-index == 2: Small {
+        text: "On Windows: right-click a folder, choose Properties, then Sharing, then Share, and add your account. Use your Windows user name and password (for a Microsoft account, its email and password).";
+    }
+    if Offsite.kind-index > 0: Field {
+        label: "Keep there";
+        Select {
+            options: ["All copies", "Newest 3 per server", "Newest 5 per server", "Newest 7 per server", "Newest 10 per server", "Newest 14 per server", "Newest 30 per server"];
+            current-index: Offsite.keep-index;
+            enabled: !Sys.read-only && !Offsite.busy;
+            selected(i) => {
+                Offsite.set-keep(i);
+            }
+        }
+    }
+    HorizontalLayout {
+        alignment: start;
+        Button {
+            text: Offsite.busy ? "Checking..." : Offsite.kind-index == 0 ? "Save" : "Save and test";
+            enabled: !Sys.read-only && !Offsite.busy;
+            clicked => {
+                Offsite.save();
+            }
+        }
+    }
+    if Offsite.last != "": Text {
+        text: Offsite.last;
+        font-family: Theme.mono;
+        font-size: 12px;
+        color: Theme.muted;
+        wrap: word-wrap;
+    }
+    if Offsite.last-error != "": ErrorBox {
+        text: Offsite.last-error;
+    }
+    Note {
+        m: Offsite.msg;
+    }
+}
+
 component UpdatesSection inherits Section {
     HorizontalLayout {
         H2 {
@@ -862,6 +968,7 @@ component LeftCol inherits VerticalLayout {
     DisplaySection { }
     ServicesSection { }
     RemoteSection { }
+    OffsiteSection { }
     UpdatesSection { }
     PowerSection { }
 }

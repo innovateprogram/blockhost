@@ -20,6 +20,7 @@ import (
 	"blockhost/daemon/internal/ddns"
 	"blockhost/daemon/internal/files"
 	"blockhost/daemon/internal/jobs"
+	"blockhost/daemon/internal/offsite"
 	"blockhost/daemon/internal/servers"
 	"blockhost/daemon/internal/stats"
 	"blockhost/daemon/internal/store"
@@ -30,6 +31,7 @@ import (
 
 type API struct {
 	DDNS        *ddns.Service
+	Offsite     *offsite.Service
 	Tasks       *tasks.Manager
 	Updater     *update.Updater
 	Version     string
@@ -89,6 +91,9 @@ func (a *API) Handler() http.Handler {
 	priv("POST /api/system/tailscale/logout", a.tailscaleLogout)
 	priv("PUT /api/system/samba", a.setSamba)
 	priv("POST /api/system/update", a.systemUpdate)
+	priv("GET /api/system/offsite", a.getOffsite)
+	priv("PUT /api/system/offsite", a.setOffsite)
+	priv("POST /api/system/offsite/test", a.testOffsite)
 	priv("GET /api/system/ddns", a.getDDNS)
 	priv("PUT /api/system/ddns", a.setDDNS)
 	priv("POST /api/system/ddns/update", a.updateDDNS)

@@ -204,6 +204,34 @@ export interface Service {
   enabled: boolean;
 }
 
+export interface OffsiteStatus {
+  kind: "off" | "usb" | "share";
+  device?: string;
+  share?: string;
+  username?: string;
+  hasPassword: boolean;
+  keep: number;
+  busy: boolean;
+  lastCopy?: string;
+  lastFile?: string;
+  lastError?: string;
+  errorAt?: string;
+}
+
+export interface OffsiteDrive {
+  uuid: string;
+  label: string;
+  size: number;
+  fstype: string;
+  model: string;
+  name: string;
+}
+
+export interface OffsiteView {
+  status: OffsiteStatus;
+  drives: OffsiteDrive[];
+}
+
 export interface DDNSField {
   key: "domain" | "username" | "token" | "zone" | "url";
   label: string;
@@ -458,6 +486,9 @@ export const api = {
   timezones: () => request<string[]>("GET", "/api/system/timezones"),
   setHostname: (hostname: string) => request<SystemSettings>("PUT", "/api/system/hostname", { hostname }),
   setTimezone: (timezone: string) => request<SystemSettings>("PUT", "/api/system/timezone", { timezone }),
+  offsite: () => request<OffsiteView>("GET", "/api/system/offsite"),
+  setOffsite: (c: { kind: string; device?: string; share?: string; username?: string; password?: string; keep: number }) => request<OffsiteView>("PUT", "/api/system/offsite", c),
+  testOffsite: () => request<{ free: number; total: number; where: string }>("POST", "/api/system/offsite/test"),
   ddns: () => request<DDNSView>("GET", "/api/system/ddns"),
   setDDNS: (c: { provider: string; domain?: string; username?: string; token?: string; zone?: string; url?: string }) => request<DDNSView>("PUT", "/api/system/ddns", c),
   updateDDNS: () => request<DDNSView>("POST", "/api/system/ddns/update"),

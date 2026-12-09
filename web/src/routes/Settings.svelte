@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, type SystemSettings, type DDNSView, type TailscaleStatus, type Token, type UpdateStatus, type WifiNetwork, type WifiStatus } from "../lib/api";
+  import { bytes } from "../lib/format";
+  import { api, type SystemSettings, type DDNSView, type OffsiteView, type TailscaleStatus, type Token, type UpdateStatus, type WifiNetwork, type WifiStatus } from "../lib/api";
   import { logout } from "../lib/state.svelte";
   import Toggle from "../lib/components/Toggle.svelte";
   import Modal from "../lib/components/Modal.svelte";
@@ -12,6 +13,9 @@
   let hostname = $state("");
   let timezone = $state("");
   let sshPort = $state(22);
+  let off = $state<OffsiteView | null>(null);
+  let offForm = $state({ kind: "off", device: "", share: "", username: "", password: "", keep: 0 });
+  let offBusy = $state(false);
   let dd = $state<DDNSView | null>(null);
   let ddForm = $state<Record<string, string>>({ provider: "" });
   let ddBusy = $state(false);
@@ -111,6 +115,34 @@
     }
   }
 
+  function fillOffsite(v: OffsiteView) {
+    off = v;
+    const s = v.status;
+    offForm = { kind: s.kind, device: s.device ?? "", share: (s.share ?? "").replaceAll("/", "\\"), username: s.username ?? "", password: "", keep: s.keep };
+  }
+
+  async function loadOffsite() {
+    try {
+      fillOffsite(await api.offsite());
+    } catch {}
+  }
+
+  async function offsiteSave() {
+    offBusy = true;
+    msg = { ...msg, offsite: { ok: true, text: "" } };
+    try {
+      fillOffsite(await api.setOffsite({ ...offForm }));
+      if (offForm.kind === "off") say("offsite", true, "Backup copies turned off.");
+      else {
+        const t = await api.testOffsite();
+        say("offsite", true, `Saved. Copies go to ${t.where}` + (t.total ? ` (${bytes(t.free)} free).` : "."));
+      }
+    } catch (e) {
+      say("offsite", false, (e as Error).message);
+    }
+    offBusy = false;
+  }
+
   function fillDDNS(v: DDNSView) {
     dd = v;
     const s = v.status;
@@ -194,6 +226,7 @@
     loadTailscale();
     loadUpdate();
     loadDDNS();
+    loadOffsite();
     api.timezones().then((t) => (timezones = t)).catch(() => {});
     return () => clearTimeout(tsTimer);
   });
@@ -528,6 +561,62 @@
         {#if dd.status.error}<div class="error-box">{dd.status.error}</div>{/if}
       {/if}
       {@render note("ddns")}
+    </section>
+
+    <section class="panel section">
+      <h2>Backup copies</h2>
+      <p class="muted small">After every backup, BlockHost copies it to a USB drive plugged into this server or to a shared folder on one of your PCs, so a broken disk does not take your worlds with it.</p>
+      <label class="field">
+        <span>Copy backups to</span>
+        <select bind:value={offForm.kind} disabled={readOnly || offBusy}>
+          <option value="off">Nowhere (keep them on this server only)</option>
+          <option value="usb">A USB drive on this server</option>
+          <option value="share">A shared folder on a PC</option>
+        </select>
+      </label>
+      {#if offForm.kind === "usb"}
+        <label class="field">
+          <span>USB drive</span>
+          <select bind:value={offForm.device} disabled={readOnly || offBusy}>
+            <option value="">Choose a drive</option>
+            {#each off?.drives ?? [] as d}<option value={d.uuid}>{d.label || d.model || d.name} · {bytes(d.size)} · {d.fstype}</option>{/each}
+            {#if offForm.device && !off?.drives.some((d) => d.uuid === offForm.device)}<option value={offForm.device}>Saved drive (not plugged in)</option>{/if}
+          </select>
+        </label>
+        <div class="row-gap"><button class="btn small" disabled={offBusy} onclick={loadOffsite}>Refresh list</button></div>
+        <p class="muted small">Leave the drive plugged in. It is only opened while a copy is made. Drives formatted as exFAT, FAT32, NTFS or ext4 work.</p>
+      {:else if offForm.kind === "share"}
+        <label class="field">
+          <span>Shared folder</span>
+          <input type="text" bind:value={offForm.share} placeholder={"\\\\DESKTOP-PC\\Backups"} disabled={readOnly || offBusy} />
+        </label>
+        <label class="field">
+          <span>User name on that PC</span>
+          <input type="text" bind:value={offForm.username} autocomplete="off" disabled={readOnly || offBusy} />
+        </label>
+        <label class="field">
+          <span>Password</span>
+          <input type="password" bind:value={offForm.password} autocomplete="off" placeholder={off?.status.kind === "share" && off.status.hasPassword ? "Saved (leave empty to keep)" : ""} disabled={readOnly || offBusy} />
+        </label>
+        <p class="muted small">On Windows: right-click a folder, choose Properties, then Sharing, then Share, and add your account. Use your Windows user name and password (for a Microsoft account, its email and password).</p>
+      {/if}
+      {#if offForm.kind !== "off"}
+        <label class="field">
+          <span>Keep there</span>
+          <select bind:value={offForm.keep} disabled={readOnly || offBusy}>
+            <option value={0}>All copies</option>
+            {#each [3, 5, 7, 10, 14, 30] as n}<option value={n}>Newest {n} per server</option>{/each}
+          </select>
+        </label>
+      {/if}
+      <div class="row-gap">
+        <button class="btn" disabled={readOnly || offBusy} onclick={offsiteSave}>{offBusy ? "Checking..." : offForm.kind === "off" ? "Save" : "Save and test"}</button>
+      </div>
+      {#if off && off.status.kind !== "off" && off.status.kind === offForm.kind}
+        {#if off.status.lastCopy}<p class="muted small mono">Last copy: {off.status.lastFile} · {new Date(off.status.lastCopy).toLocaleString()}</p>{/if}
+        {#if off.status.lastError}<div class="error-box">Last copy failed{off.status.errorAt ? ` (${new Date(off.status.errorAt).toLocaleString()})` : ""}: {off.status.lastError}</div>{/if}
+      {/if}
+      {@render note("offsite")}
     </section>
 
     <section class="panel section">

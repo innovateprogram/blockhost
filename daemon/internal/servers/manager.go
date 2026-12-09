@@ -34,16 +34,17 @@ func conflict(format string, a ...any) error   { return &Error{409, fmt.Sprintf(
 var ErrNotFound = &Error{404, "server not found"}
 
 type Manager struct {
-	PublicName func() string
-	ctx        context.Context
-	dataDir    string
-	store      *store.Store
-	java       *java.Manager
-	providers  map[string]runtimes.Provider
-	totalMem   uint64
-	jobs       *jobs.Jobs
-	active     func() bool
-	launcher   launcher
+	PublicName  func() string
+	AfterBackup func(ctx context.Context, id, name, file string, log func(string))
+	ctx         context.Context
+	dataDir     string
+	store       *store.Store
+	java        *java.Manager
+	providers   map[string]runtimes.Provider
+	totalMem    uint64
+	jobs        *jobs.Jobs
+	active      func() bool
+	launcher    launcher
 
 	fwMu      sync.Mutex
 	portMu    sync.Mutex

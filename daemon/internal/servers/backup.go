@@ -170,7 +170,16 @@ func (m *Manager) StartBackup(id string) (*jobs.Job, error) {
 	}
 	return m.jobs.Start("backup", id, "Backup of "+in.Config().Name, func(j *jobs.Job) error {
 		defer in.endTask()
-		return m.runBackup(in, j.Log)
+		if err := m.runBackup(in, j.Log); err != nil {
+			return err
+		}
+		if m.AfterBackup != nil {
+			if list, err := m.listBackups(id); err == nil && len(list) > 0 {
+				cfg := in.Config()
+				m.AfterBackup(m.ctx, cfg.ID, cfg.Name, filepath.Join(m.backupDir(cfg.ID), list[0].Name), j.Log)
+			}
+		}
+		return nil
 	}), nil
 }
 

@@ -26,6 +26,7 @@ ca-certificates
 tzdata
 openssh-server
 samba
+cifs-utils
 avahi-daemon
 libnss-mdns
 sudo

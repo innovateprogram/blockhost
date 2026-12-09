@@ -601,6 +601,27 @@ export global Upd {
     callback app-update();
 }
 
+export global Offsite {
+    in property <bool> loaded;
+    in property <int> kind-index;
+    in property <[string]> drive-names;
+    in property <int> drive-index;
+    in-out property <string> share;
+    in-out property <string> username;
+    in-out property <string> password;
+    in property <string> password-hint;
+    in property <int> keep-index;
+    in property <bool> busy;
+    in property <string> last;
+    in property <string> last-error;
+    in property <Msg> msg;
+    callback set-kind(int);
+    callback set-drive(int);
+    callback set-keep(int);
+    callback refresh();
+    callback save();
+}
+
 export struct DdnsFieldItem {
     key: string,
     label: string,

@@ -1421,6 +1421,7 @@ impl crate::app::Ctl {
             c.load_tokens().await;
             c.load_update().await;
             c.load_ddns().await;
+            c.load_offsite().await;
         });
         self.ui(|ui| ui.global::<Wifi>().set_networks(model(Vec::<WifiItem>::new())));
         self.wifi_refresh(false);

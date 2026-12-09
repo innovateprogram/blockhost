@@ -18,6 +18,7 @@ import (
 
 	"blockhost/daemon/internal/ddns"
 	"blockhost/daemon/internal/jobs"
+	"blockhost/daemon/internal/offsite"
 	"blockhost/daemon/internal/system"
 )
 
@@ -103,6 +104,46 @@ func (a *API) setSSH(w http.ResponseWriter, r *http.Request) {
 	}
 	log.Printf("ssh enabled=%v port=%d by %s", req.Enabled, system.SSHPort(), clientIP(r))
 	a.systemSettings(w, r)
+}
+
+func (a *API) offsiteView(r *http.Request) map[string]any {
+	return map[string]any{"status": a.Offsite.Status(), "drives": offsite.Drives(r.Context())}
+}
+
+func (a *API) getOffsite(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, a.offsiteView(r))
+}
+
+func (a *API) setOffsite(w http.ResponseWriter, r *http.Request) {
+	var c offsite.Config
+	if !decode(w, r, &c) {
+		return
+	}
+	if _, err := a.Offsite.Set(c); err != nil {
+		var ve *offsite.ValidationError
+		if errors.As(err, &ve) {
+			writeError(w, http.StatusBadRequest, ve.Msg)
+			return
+		}
+		writeErr(w, err)
+		return
+	}
+	log.Printf("off-site backups set to %q by %s", c.Kind, clientIP(r))
+	writeJSON(w, http.StatusOK, a.offsiteView(r))
+}
+
+func (a *API) testOffsite(w http.ResponseWriter, r *http.Request) {
+	res, err := a.Offsite.Test(r.Context())
+	if err != nil {
+		var ve *offsite.ValidationError
+		if errors.As(err, &ve) {
+			writeError(w, http.StatusBadRequest, ve.Msg)
+			return
+		}
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 func (a *API) ddnsView(st ddns.Status) map[string]any {

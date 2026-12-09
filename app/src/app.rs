@@ -34,6 +34,7 @@ pub struct St {
     pub task_edit: crate::tasks::TaskEdit,
     pub ddns: crate::ddns::DdnsForm,
     pub plugins: crate::plugins::PluginState,
+    pub offsite: crate::offsite::OffsiteForm,
     pub client: Option<Client>,
     pub key: String,
     pub name: String,

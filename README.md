@@ -197,6 +197,8 @@ Everything except `/api/discover`, `/api/auth/state`, `/api/auth/login`, `/api/a
 | POST | `/api/servers/{id}/plugins/update` | `{files}` (empty = all) → job |
 | PUT / DELETE | `/api/servers/{id}/plugins/{file}` | `{enabled}` renames to/from `.jar.disabled` / remove |
 | GET / PUT | `/api/servers/{id}/crossplay` | Bedrock crossplay status / `{enabled}` → job; installs Geyser + Floodgate (Paper, or Fabric with Fabric API), picks a free UDP port from 19132 and opens it with UPnP when Internet access is on |
+| GET / PUT | `/api/system/offsite` | backup copies `{status, drives}` / `{kind: off\|usb\|share, device (USB partition UUID), share (\\PC\Folder), username, password, keep}`; after every backup the zip is copied to `BlockHost/<server>/` there (password kept when empty, never returned) |
+| POST | `/api/system/offsite/test` | open the destination, write a test file → `{free, total, where}` |
 | GET / PUT | `/api/system/ddns` | dynamic DNS `{status, providers}` / `{provider, domain, username, token, zone, url}` (token kept when empty; provider `""` turns it off). Providers: duckdns, noip, dynu, freedns, cloudflare, namecheap, dyndns2, custom, sslip, nipio |
 | POST | `/api/system/ddns/update` | update the name now |
 | GET / POST | `/api/tasks` | scheduled tasks / create `{name, enabled, keepGoing, schedule: {kind: daily, time, days} or {kind: interval, every} or {kind: manual}, steps: [{kind: command, server, command} / {kind: shell, command} / {kind: wait, seconds} / {kind: start, stop, restart or backup, server}]}` |

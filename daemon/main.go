@@ -22,6 +22,7 @@ import (
 	"blockhost/daemon/internal/java"
 	"blockhost/daemon/internal/jobs"
 	"blockhost/daemon/internal/mcrun"
+	"blockhost/daemon/internal/offsite"
 	"blockhost/daemon/internal/runtimes"
 	"blockhost/daemon/internal/servers"
 	"blockhost/daemon/internal/stats"
@@ -150,6 +151,9 @@ func main() {
 	}
 	go tm.Run(bg)
 
+	off := offsite.New(dir)
+	mgr.AfterBackup = off.Copy
+
 	dd := ddns.New(dir)
 	dd.PublicIP = upnp.PublicIP
 	mgr.PublicName = dd.Address
@@ -168,6 +172,7 @@ func main() {
 
 	a := &api.API{
 		DDNS:        dd,
+		Offsite:     off,
 		Tasks:       tm,
 		Updater:     up,
 		Version:     version,
