@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, type SystemSettings, type TailscaleStatus, type Token, type WifiNetwork, type WifiStatus } from "../lib/api";
+  import { api, type SystemSettings, type TailscaleStatus, type Token, type UpdateStatus, type WifiNetwork, type WifiStatus } from "../lib/api";
   import { logout } from "../lib/state.svelte";
   import Toggle from "../lib/components/Toggle.svelte";
   import Modal from "../lib/components/Modal.svelte";
@@ -12,6 +12,9 @@
   let hostname = $state("");
   let timezone = $state("");
   let sshPort = $state(22);
+  let bh = $state<UpdateStatus | null>(null);
+  let bhJob = $state<string | null>(null);
+  let bhBusy = $state(false);
   let ts = $state<TailscaleStatus | null>(null);
   let tsBusy = $state(false);
   let tsTimer: ReturnType<typeof setTimeout> | undefined;
@@ -104,6 +107,28 @@
     }
   }
 
+  async function loadUpdate() {
+    try {
+      bh = await api.blockhostUpdate();
+      if (!bh.checked) bh = await api.blockhostCheck();
+    } catch {}
+  }
+
+  async function updateAction(key: "check" | "beta-on" | "beta-off" | "apply") {
+    bhBusy = true;
+    msg = { ...msg, blockhost: { ok: true, text: "" } };
+    try {
+      if (key === "apply") {
+        bhJob = (await api.blockhostApply()).id;
+      } else {
+        bh = key === "check" ? await api.blockhostCheck() : await api.blockhostBeta(key === "beta-on");
+      }
+    } catch (e) {
+      say("blockhost", false, (e as Error).message);
+    }
+    bhBusy = false;
+  }
+
   async function loadTailscale() {
     clearTimeout(tsTimer);
     let wait = 15000;
@@ -133,6 +158,7 @@
     load();
     loadWifi();
     loadTailscale();
+    loadUpdate();
     api.timezones().then((t) => (timezones = t)).catch(() => {});
     return () => clearTimeout(tsTimer);
   });
@@ -428,7 +454,35 @@
         <h2>Updates</h2>
         {#if sys?.rebootRequired}<span class="warn mono">Reboot required</span>{/if}
       </div>
-      <p class="muted small">Installs the latest Debian and BlockHost packages. Minecraft servers keep running.</p>
+      <div class="svc">
+        <div>
+          <b>BlockHost {bh?.current ?? ""}</b>
+          <p class="muted">
+            {#if !bh}Checking for updates...{:else if bh.available && bh.latest}Version <span class="mono">{bh.latest.version}</span> is available{bh.latest.prerelease ? " (test version)" : ""}.{:else if bh.latest}Up to date.{:else}Not checked yet.{/if}
+            Minecraft servers keep running during the update.
+          </p>
+        </div>
+      </div>
+      {#if bh?.error}<div class="error-box">{bh.error}</div>{/if}
+      <div class="row-gap">
+        {#if bh?.available && bh.latest}
+          <button class="btn primary" disabled={readOnly || bhBusy || !!bhJob || !bh.canApply} onclick={() => updateAction("apply")}>Update to {bh.latest.version}</button>
+        {/if}
+        <button class="btn small" disabled={bhBusy} onclick={() => updateAction("check")}>Check now</button>
+        {#if bh?.latest}<a class="btn small" href={bh.latest.url} target="_blank" rel="noopener noreferrer">Release notes</a>{/if}
+      </div>
+      {#if bh && !bh.canApply}<p class="muted small">Updating BlockHost from here works on BlockHost OS.</p>{/if}
+      <div class="svc">
+        <div>
+          <b>Test versions</b>
+          <p class="muted">Also offer pre-release versions. They get new features first but may have bugs.</p>
+        </div>
+        <Toggle checked={!!bh?.beta} disabled={readOnly || bhBusy} label="Test versions" onchange={(v) => updateAction(v ? "beta-on" : "beta-off")} />
+      </div>
+      {@render note("blockhost")}
+      {#if bhJob}<JobLog jobId={bhJob} ondone={() => say("blockhost", true, "Update finished. Reload this page in a few seconds to use the new version.")} />{/if}
+      <b>Debian packages</b>
+      <p class="muted small">Installs the latest Debian security and bug-fix updates. Minecraft servers keep running.</p>
       <div><button class="btn" disabled={readOnly || !!updateJob} onclick={startUpdate}>Check and install updates</button></div>
       {@render note("update")}
       {#if updateJob}<JobLog jobId={updateJob} ondone={() => load()} />{/if}

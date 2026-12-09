@@ -23,9 +23,11 @@ import (
 	"blockhost/daemon/internal/stats"
 	"blockhost/daemon/internal/store"
 	"blockhost/daemon/internal/system"
+	"blockhost/daemon/internal/update"
 )
 
 type API struct {
+	Updater     *update.Updater
 	Version     string
 	DataDir     string
 	Servers     *servers.Manager
@@ -83,6 +85,10 @@ func (a *API) Handler() http.Handler {
 	priv("POST /api/system/tailscale/logout", a.tailscaleLogout)
 	priv("PUT /api/system/samba", a.setSamba)
 	priv("POST /api/system/update", a.systemUpdate)
+	priv("GET /api/system/blockhost-update", a.blockhostUpdate)
+	priv("POST /api/system/blockhost-update/check", a.blockhostCheck)
+	priv("PUT /api/system/blockhost-update/beta", a.blockhostBeta)
+	priv("POST /api/system/blockhost-update/apply", a.blockhostApply)
 	priv("POST /api/system/{action}", a.power)
 	priv("PUT /api/system/browser", a.setBrowser)
 	mux.Handle("GET /api/network", a.setupOrAuth(a.networkStatus))

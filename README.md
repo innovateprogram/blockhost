@@ -64,12 +64,14 @@ To use the app away from home, turn on Tailscale in Settings > Remote access, op
 
 ## GitHub Actions builds
 
-`.github/workflows/build.yml` runs on every push. It builds the web UI and daemon, the Linux app (in Debian 13), the Windows app (`BlockHost.exe`, cross-built with MinGW) and the ISO (live-build in a privileged Debian 13 container), and uploads each as an artifact. Download them from the run's page, or with the GitHub CLI:
+`.github/workflows/build.yml` runs on every push. It builds the web UI and daemon, the Linux app (in Debian 13), the Windows app (`BlockHost.exe` and the `BlockHost-Setup.exe` installer, built with MSVC and Inno Setup on a Windows runner) and the ISO (live-build in a privileged Debian 13 container), and uploads each as an artifact. Download them from the run's page, or with the GitHub CLI:
 
 ```bash
 gh run download --name blockhost-os-iso --dir dist
 gh run download --name BlockHost-windows-x64 --dir dist
 ```
+
+Pushing a tag `vX.Y.Z` (or `vX.Y.Z-beta.N` for a test version) also publishes a GitHub release with `blockhostd-linux-amd64`, `blockhost-ui-linux-amd64`, `BlockHost-Setup.exe`, the ISO and `SHA256SUMS`. The tag has to match the version in `Makefile`, `app/Cargo.toml` and `daemon/main.go`. BlockHost OS checks these releases every 6 hours and installs one from Settings > Updates after verifying it against `SHA256SUMS`; the Windows app checks too and offers its update in Settings > About.
 
 ## Building the ISO
 
@@ -189,6 +191,10 @@ Everything except `/api/discover`, `/api/auth/state`, `/api/auth/login`, `/api/a
 | GET | `/api/terminal` | WebSocket PTY: binary frames, `{"t":"resize","cols","rows"}` |
 | GET | `/api/system/settings`, `/api/system/timezones` | system info |
 | PUT | `/api/system/{hostname,timezone,ssh,samba,display}` | system settings (root only); display is `{mode: "screen" or "headless"}`, ssh is `{enabled, port}` |
+| GET | `/api/system/blockhost-update` | BlockHost version check `{current, latest, available, beta, canApply, checked, error}` |
+| POST | `/api/system/blockhost-update/check` | check GitHub Releases now |
+| PUT | `/api/system/blockhost-update/beta` | `{enabled}` also offer pre-releases |
+| POST | `/api/system/blockhost-update/apply` | download, verify against SHA256SUMS and install the new release (job) |
 | GET / PUT | `/api/system/tailscale` | Tailscale status `{installed, enabled, state, authURL, ip, name, account, error}` / `{enabled}` (root only) |
 | POST | `/api/system/tailscale/logout` | sign this server out of Tailscale |
 | POST | `/api/system/{update,reboot,shutdown}` | updates and power (root only) |

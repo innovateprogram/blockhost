@@ -17,6 +17,7 @@ pub enum JobFor {
     Pregen,
     Extract,
     Update,
+    BhUpdate,
 }
 
 const TEXT_EXT: &[&str] = &[
@@ -90,6 +91,13 @@ impl crate::app::Ctl {
                             b.set_job_status(status.into());
                             b.set_job_log(text.into());
                         }
+                        JobFor::BhUpdate => {
+                            let b = ui.global::<Upd>();
+                            b.set_has_job(true);
+                            b.set_job_title(t.into());
+                            b.set_job_status(status.into());
+                            b.set_job_log(text.into());
+                        }
                         JobFor::Update => {
                             let b = ui.global::<Sys>();
                             b.set_has_update_job(true);
@@ -105,6 +113,9 @@ impl crate::app::Ctl {
                                 let p = c.st.lock().unwrap().files_path.clone();
                                 c.files_load(p);
                             }
+                            JobFor::BhUpdate if j.status == "done" => {
+                                c.ui(|ui| ui.global::<Upd>().set_msg(msg(true, "BlockHost is restarting with the new version. The app reconnects by itself.")));
+                            }
                             _ => {}
                         }
                         return;
@@ -113,7 +124,7 @@ impl crate::app::Ctl {
                 tokio::time::sleep(Duration::from_secs(1)).await;
             }
         };
-        if target == JobFor::Update {
+        if target == JobFor::Update || target == JobFor::BhUpdate {
             self.spawn(task);
         } else {
             self.page_spawn(task);
@@ -1330,6 +1341,7 @@ impl crate::app::Ctl {
                 c.push_sys(true);
             }
             c.load_tokens().await;
+            c.load_update().await;
         });
         self.ui(|ui| ui.global::<Wifi>().set_networks(model(Vec::<WifiItem>::new())));
         self.wifi_refresh(false);
@@ -1353,6 +1365,135 @@ impl crate::app::Ctl {
                     Err(_) => 30,
                 };
                 tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
+            }
+        });
+    }
+
+    async fn load_update(self: &C) {
+        let Some(client) = self.client() else { return };
+        let mut r = client.get::<UpdateStatus>("/api/system/blockhost-update").await;
+        if matches!(&r, Ok(u) if u.checked.is_none()) {
+            r = client.post_empty::<UpdateStatus>("/api/system/blockhost-update/check").await;
+        }
+        if let Ok(u) = r {
+            self.push_update(u);
+        }
+    }
+
+    fn push_update(self: &C, u: UpdateStatus) {
+        self.ui(move |ui| {
+            let g = ui.global::<Upd>();
+            g.set_loaded(true);
+            g.set_current(u.current.into());
+            let l = u.latest.unwrap_or_default();
+            g.set_latest(l.version.into());
+            g.set_url(l.url.into());
+            g.set_prerelease(l.prerelease);
+            g.set_available(u.available);
+            g.set_beta(u.beta);
+            g.set_can_apply(u.can_apply);
+            g.set_error(u.error.into());
+        });
+    }
+
+    pub fn update_action(self: &C, what: &'static str) {
+        self.activity();
+        let Some(client) = self.client() else { return };
+        self.ui(|ui| {
+            let g = ui.global::<Upd>();
+            g.set_busy(true);
+            g.set_msg(msg(true, ""));
+        });
+        let c = self.clone();
+        self.spawn(async move {
+            let r = match what {
+                "apply" => match client.post_empty::<Job>("/api/system/blockhost-update/apply").await {
+                    Ok(j) => {
+                        c.poll_job(j.id, "BlockHost update".into(), JobFor::BhUpdate);
+                        Ok(None)
+                    }
+                    Err(e) => Err(e),
+                },
+                "beta-on" | "beta-off" => client.put::<UpdateStatus, _>("/api/system/blockhost-update/beta", &json!({"enabled": what == "beta-on"})).await.map(Some),
+                _ => client.post_empty::<UpdateStatus>("/api/system/blockhost-update/check").await.map(Some),
+            };
+            match r {
+                Ok(Some(u)) => c.push_update(u),
+                Ok(None) => {}
+                Err(e) => {
+                    let m = e.msg.clone();
+                    c.ui(move |ui| ui.global::<Upd>().set_msg(msg(false, m)));
+                }
+            }
+            c.ui(|ui| ui.global::<Upd>().set_busy(false));
+        });
+    }
+
+    pub fn update_notes(self: &C) {
+        let Some(ui) = self.weak.upgrade() else { return };
+        let url = ui.global::<Upd>().get_url().to_string();
+        if !url.is_empty() {
+            self.open_url(&url);
+        }
+    }
+
+    pub fn app_update_check(self: &C) {
+        if !crate::selfupdate::supported() || self.kiosk || self.direct.is_some() {
+            return;
+        }
+        self.ui(|ui| {
+            let g = ui.global::<Upd>();
+            g.set_app_supported(true);
+            g.set_app_current(crate::selfupdate::current().into());
+        });
+        let c = self.clone();
+        self.spawn(async move {
+            loop {
+                if let Ok(Some(rel)) = crate::selfupdate::check().await {
+                    let v = rel.version.clone();
+                    let first = c.st.lock().unwrap().app_release.as_ref().map(|r| r.version != v).unwrap_or(true);
+                    c.st.lock().unwrap().app_release = Some(rel);
+                    let shown = v.clone();
+                    c.ui(move |ui| ui.global::<Upd>().set_app_latest(shown.into()));
+                    if first {
+                        c.toast(format!("BlockHost app {v} is available. Update it in Settings > About."));
+                    }
+                }
+                tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
+            }
+        });
+    }
+
+    pub fn app_update(self: &C) {
+        let Some(rel) = self.st.lock().unwrap().app_release.clone() else { return };
+        self.ui(|ui| {
+            let g = ui.global::<Upd>();
+            g.set_app_busy(true);
+            g.set_app_error(SharedString::new());
+            g.set_app_status("Downloading...".into());
+        });
+        let c = self.clone();
+        self.spawn(async move {
+            let cp = c.clone();
+            let r = crate::selfupdate::download(&rel, move |got, total| {
+                let t = if total > 0 { format!("Downloading... {}%", got * 100 / total) } else { format!("Downloading... {} MB", got >> 20) };
+                cp.ui(move |ui| ui.global::<Upd>().set_app_status(t.into()));
+            })
+            .await
+            .and_then(|p| crate::selfupdate::run_installer(&p));
+            match r {
+                Ok(()) => {
+                    c.ui(|ui| ui.global::<Upd>().set_app_status("Installing...".into()));
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                    let _ = slint::invoke_from_event_loop(|| {
+                        let _ = slint::quit_event_loop();
+                    });
+                }
+                Err(e) => c.ui(move |ui| {
+                    let g = ui.global::<Upd>();
+                    g.set_app_busy(false);
+                    g.set_app_error(format!("Could not update the app: {e}").into());
+                }),
             }
         });
     }

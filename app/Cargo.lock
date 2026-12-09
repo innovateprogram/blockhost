@@ -426,6 +426,7 @@ dependencies = [
  "reqwest",
  "rfd",
  "rustls",
+ "rustls-platform-verifier",
  "serde",
  "serde_json",
  "sha2",

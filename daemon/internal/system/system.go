@@ -437,3 +437,19 @@ func SetDisplayMode(ctx context.Context, mode string) error {
 	_, err := run(ctx, "systemctl", "--no-block", "start", "getty@tty1.service")
 	return err
 }
+
+func RestartUIIfRunning(ctx context.Context, log func(string)) {
+	out, _ := exec.CommandContext(ctx, "systemctl", "is-active", UIUnit).Output()
+	if strings.TrimSpace(string(out)) != "active" {
+		return
+	}
+	if _, err := run(ctx, "systemctl", "--no-block", "restart", UIUnit+".service"); err != nil {
+		log("Could not restart the screen app: " + err.Error())
+		return
+	}
+	log("Restarted the screen app.")
+}
+
+func RestartDaemon() {
+	exec.Command("systemctl", "--no-block", "restart", "blockhostd.service").Run()
+}

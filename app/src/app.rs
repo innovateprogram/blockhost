@@ -27,6 +27,7 @@ pub enum ConsoleMsg {
 
 #[derive(Default)]
 pub struct St {
+    pub app_release: Option<crate::selfupdate::AppRelease>,
     pub client: Option<Client>,
     pub key: String,
     pub name: String,
@@ -188,6 +189,7 @@ impl Ctl {
     }
 
     pub fn start(self: &C) {
+        self.app_update_check();
         if self.kiosk || self.direct.is_some() {
             let url = self.direct.clone().unwrap_or_else(|| "http://127.0.0.1".into());
             let key = if self.kiosk { LOCAL_KEY.to_string() } else { url.clone() };

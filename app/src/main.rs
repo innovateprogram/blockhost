@@ -9,6 +9,7 @@ mod discovery;
 mod fmt;
 mod model;
 mod pages;
+mod selfupdate;
 mod platform;
 mod store;
 mod term;
@@ -394,6 +395,13 @@ fn wire(ui: &AppWindow, c: &C) {
     t.on_reconnect(cb!(c; => c.open_terminal()));
     t.on_paste(cb!(c; => c.term_paste()));
     t.on_scroll(cb!(c; n => c.term_scroll(n)));
+
+    let up = ui.global::<Upd>();
+    up.on_check(cb!(c; => c.update_action("check")));
+    up.on_set_beta(cb!(c; v => c.update_action(if v { "beta-on" } else { "beta-off" })));
+    up.on_apply(cb!(c; => c.update_action("apply")));
+    up.on_notes(cb!(c; => c.update_notes()));
+    up.on_app_update(cb!(c; => c.app_update()));
 
     let ts = ui.global::<Ts>();
     ts.on_set(cb!(c; v => c.ts_action(if v { "on" } else { "off" })));

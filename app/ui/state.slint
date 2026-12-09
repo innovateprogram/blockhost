@@ -446,6 +446,35 @@ export global Term {
     in property <int> scrollback;
 }
 
+export global Upd {
+    in property <bool> loaded;
+    in property <string> current;
+    in property <string> latest;
+    in property <string> url;
+    in property <bool> available;
+    in property <bool> prerelease;
+    in property <bool> beta;
+    in property <bool> can-apply;
+    in property <string> error;
+    in property <bool> busy;
+    in property <bool> has-job;
+    in property <string> job-title;
+    in property <string> job-status;
+    in property <string> job-log;
+    in property <Msg> msg;
+    in property <bool> app-supported;
+    in property <string> app-current;
+    in property <string> app-latest;
+    in property <bool> app-busy;
+    in property <string> app-status;
+    in property <string> app-error;
+    callback check();
+    callback set-beta(bool);
+    callback apply();
+    callback notes();
+    callback app-update();
+}
+
 export global Ts {
     in property <bool> loaded;
     in property <bool> installed;

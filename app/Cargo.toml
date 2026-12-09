@@ -25,6 +25,7 @@ vte = "0.15"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 urlencoding = "2"
 gethostname = "1"
+rustls-platform-verifier = "0.7"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 slint = { version = "1.19", default-features = false, features = ["backend-linuxkms-noseat", "backend-winit"] }

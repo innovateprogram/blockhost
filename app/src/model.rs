@@ -107,6 +107,26 @@ pub struct AuthState {
 }
 
 #[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct BlockHostRelease {
+    pub version: String,
+    pub url: String,
+    pub prerelease: bool,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct UpdateStatus {
+    pub current: String,
+    pub latest: Option<BlockHostRelease>,
+    pub available: bool,
+    pub beta: bool,
+    pub can_apply: bool,
+    pub checked: Option<String>,
+    pub error: String,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TailscaleStatus {
     pub installed: bool,

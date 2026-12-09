@@ -158,6 +158,25 @@ export interface Service {
   enabled: boolean;
 }
 
+export interface BlockHostRelease {
+  version: string;
+  tag: string;
+  notes: string;
+  url: string;
+  published: string;
+  prerelease: boolean;
+}
+
+export interface UpdateStatus {
+  current: string;
+  latest?: BlockHostRelease;
+  available: boolean;
+  beta: boolean;
+  canApply: boolean;
+  checked?: string;
+  error?: string;
+}
+
 export interface TailscaleStatus {
   installed: boolean;
   enabled: boolean;
@@ -310,6 +329,10 @@ export const api = {
   timezones: () => request<string[]>("GET", "/api/system/timezones"),
   setHostname: (hostname: string) => request<SystemSettings>("PUT", "/api/system/hostname", { hostname }),
   setTimezone: (timezone: string) => request<SystemSettings>("PUT", "/api/system/timezone", { timezone }),
+  blockhostUpdate: () => request<UpdateStatus>("GET", "/api/system/blockhost-update"),
+  blockhostCheck: () => request<UpdateStatus>("POST", "/api/system/blockhost-update/check"),
+  blockhostBeta: (enabled: boolean) => request<UpdateStatus>("PUT", "/api/system/blockhost-update/beta", { enabled }),
+  blockhostApply: () => request<Job>("POST", "/api/system/blockhost-update/apply"),
   tailscale: () => request<TailscaleStatus>("GET", "/api/system/tailscale"),
   setTailscale: (enabled: boolean) => request<TailscaleStatus>("PUT", "/api/system/tailscale", { enabled }),
   tailscaleLogout: () => request<TailscaleStatus>("POST", "/api/system/tailscale/logout"),

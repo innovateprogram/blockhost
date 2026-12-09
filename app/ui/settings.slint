@@ -3,7 +3,7 @@ import { Button, Panel, ErrorBox, WarnBox, OkText, Toggle, Field, Select, TextFi
 import { JobLog } from "views.slint";
 import { Section } from "backups.slint";
 import { WifiList } from "auth.slint";
-import { Sys, Ts, Wifi, Shell, Msg, TokenItem } from "state.slint";
+import { Sys, Ts, Upd, Wifi, Shell, Msg, TokenItem } from "state.slint";
 
 component Note inherits VerticalLayout {
     in property <Msg> m;
@@ -439,8 +439,85 @@ component UpdatesSection inherits Section {
             color: Theme.warn;
         }
     }
-    Small {
-        text: "Installs the latest Debian and BlockHost packages. Minecraft servers keep running.";
+    VerticalLayout {
+        spacing: 2px;
+        Text {
+            text: "BlockHost " + Upd.current;
+            font-weight: 700;
+            font-size: 14px;
+            color: Theme.text;
+        }
+        Text {
+            text: (!Upd.loaded ? "Checking for updates..." : Upd.available ? "Version " + Upd.latest + " is available" + (Upd.prerelease ? " (test version)." : ".") : Upd.latest != "" ? "Up to date." : "Not checked yet.") + " Minecraft servers keep running during the update.";
+            font-size: 13px;
+            color: Theme.muted;
+            wrap: word-wrap;
+        }
+    }
+    if Upd.error != "": ErrorBox {
+        text: Upd.error;
+    }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        if Upd.available: Button {
+            text: "Update to " + Upd.latest;
+            primary: true;
+            enabled: !Sys.read-only && !Upd.busy && !Upd.has-job && Upd.can-apply;
+            clicked => {
+                Upd.apply();
+            }
+        }
+        Button {
+            text: "Check now";
+            small: true;
+            enabled: !Upd.busy;
+            clicked => {
+                Upd.check();
+            }
+        }
+        if Upd.url != "": Button {
+            text: "Release notes";
+            small: true;
+            clicked => {
+                Upd.notes();
+            }
+        }
+    }
+    if Upd.loaded && !Upd.can-apply: Small {
+        text: "Updating BlockHost from here works on BlockHost OS.";
+    }
+    Svc {
+        title: "Test versions";
+        desc: "Also offer pre-release versions. They get new features first but may have bugs.";
+        checked: Upd.beta;
+        enabled: !Sys.read-only && !Upd.busy;
+        toggled(v) => {
+            Upd.set-beta(v);
+        }
+    }
+    Note {
+        m: Upd.msg;
+    }
+    if Upd.has-job: JobLog {
+        title: Upd.job-title;
+        status: Upd.job-status;
+        log: Upd.job-log;
+    }
+    VerticalLayout {
+        spacing: 2px;
+        Text {
+            text: "Debian packages";
+            font-weight: 700;
+            font-size: 14px;
+            color: Theme.text;
+        }
+        Text {
+            text: "Installs the latest Debian security and bug-fix updates. Minecraft servers keep running.";
+            font-size: 13px;
+            color: Theme.muted;
+            wrap: word-wrap;
+        }
     }
     HorizontalLayout {
         alignment: start;
@@ -648,6 +725,24 @@ component AboutSection inherits Section {
             k: "CONNECTED TO";
             v: Shell.connected-to;
         }
+        if Upd.app-supported: AboutRow {
+            k: "APP VERSION";
+            v: Upd.app-current;
+        }
+    }
+    if Upd.app-supported && Upd.app-latest != "": HorizontalLayout {
+        alignment: start;
+        Button {
+            text: Upd.app-busy ? Upd.app-status : "Update app to " + Upd.app-latest;
+            primary: true;
+            enabled: !Upd.app-busy;
+            clicked => {
+                Upd.app-update();
+            }
+        }
+    }
+    if Upd.app-error != "": ErrorBox {
+        text: Upd.app-error;
     }
 }
 

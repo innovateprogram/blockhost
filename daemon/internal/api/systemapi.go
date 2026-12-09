@@ -178,6 +178,50 @@ func (a *API) systemUpdate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, j.View(0))
 }
 
+func (a *API) blockhostUpdate(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, a.Updater.Status())
+}
+
+func (a *API) blockhostCheck(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	writeJSON(w, http.StatusOK, a.Updater.Check(ctx))
+}
+
+func (a *API) blockhostBeta(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Enabled bool `json:"enabled"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	if err := a.Updater.SetBeta(req.Enabled); err != nil {
+		writeErr(w, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	writeJSON(w, http.StatusOK, a.Updater.Check(ctx))
+}
+
+func (a *API) blockhostApply(w http.ResponseWriter, r *http.Request) {
+	if j := a.Jobs.Active("update", "blockhost"); j != nil {
+		writeJSON(w, http.StatusAccepted, j.View(0))
+		return
+	}
+	if !a.Updater.Status().CanApply {
+		writeError(w, http.StatusConflict, "updating BlockHost needs BlockHost OS")
+		return
+	}
+	log.Printf("BlockHost update requested by %s", clientIP(r))
+	j := a.Jobs.Start("update", "blockhost", "BlockHost update", func(j *jobs.Job) error {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+		defer cancel()
+		return a.Updater.Apply(ctx, j.Log)
+	})
+	writeJSON(w, http.StatusAccepted, j.View(0))
+}
+
 func (a *API) power(w http.ResponseWriter, r *http.Request) {
 	action := r.PathValue("action")
 	if action != "reboot" && action != "shutdown" {

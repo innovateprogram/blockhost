@@ -1,7 +1,7 @@
 import { Theme, H3, Small, Body, FieldLabel } from "theme.slint";
 import { Util, Button, TextField, Field, Checkbox, Modal, ModalBody, ModalFooter, Scroller, Brand, ErrorBox, LinkText } from "widgets.slint";
 import { JobLog } from "views.slint";
-import { Shell, Auth, Connect, Wifi, Dash, NewSrv, Srv, Files, Backups, SrvSet, Term, Sys, Ts } from "state.slint";
+import { Shell, Auth, Connect, Wifi, Dash, NewSrv, Srv, Files, Backups, SrvSet, Term, Sys, Ts, Upd } from "state.slint";
 import { BootScreen, AuthScreen, WifiScreen, ConnectScreen } from "auth.slint";
 import { DashboardPage } from "dashboard.slint";
 import { NewServerPage } from "newserver.slint";
@@ -9,7 +9,7 @@ import { ServerPage } from "server.slint";
 import { TerminalPage } from "terminal.slint";
 import { SettingsPage } from "settings.slint";
 
-export { Theme, Util, Shell, Auth, Connect, Wifi, Dash, NewSrv, Srv, Files, Backups, SrvSet, Term, Sys, Ts }
+export { Theme, Util, Shell, Auth, Connect, Wifi, Dash, NewSrv, Srv, Files, Backups, SrvSet, Term, Sys, Ts, Upd }
 
 component NavLink inherits Rectangle {
     in property <string> text;

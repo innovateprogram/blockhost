@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -26,6 +27,7 @@ import (
 	"blockhost/daemon/internal/store"
 	"blockhost/daemon/internal/system"
 	"blockhost/daemon/internal/tlscert"
+	"blockhost/daemon/internal/update"
 	"blockhost/daemon/internal/wifisetup"
 	"blockhost/daemon/web"
 )
@@ -139,7 +141,19 @@ func main() {
 		}
 	}
 
+	up := update.New(version, dir)
+	up.CanRun = func() bool {
+		return system.IsRoot() && system.HasSystemd() && strings.HasPrefix(os.Args[0], "/usr/bin/")
+	}
+	up.Targets = []update.Target{
+		{Asset: "blockhostd-linux-amd64", Path: "/usr/bin/blockhostd"},
+		{Asset: "blockhost-ui-linux-amd64", Path: "/usr/bin/blockhost-ui", After: system.RestartUIIfRunning},
+	}
+	up.Restart = system.RestartDaemon
+	go up.Run(bg)
+
 	a := &api.API{
+		Updater:     up,
 		Version:     version,
 		DataDir:     dir,
 		Servers:     mgr,
