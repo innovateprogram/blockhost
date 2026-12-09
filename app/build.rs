@@ -7,6 +7,10 @@ fn main() {
         res.set_icon("assets/blockhost.ico");
         res.set("ProductName", "BlockHost");
         res.set("FileDescription", "BlockHost");
+        res.set("CompanyName", "BlockHost");
+        res.set("InternalName", "BlockHost");
+        res.set("OriginalFilename", "BlockHost.exe");
+        res.set("LegalCopyright", "BlockHost");
         if let Ok(windres) = std::env::var("WINDRES") {
             res.set_windres_path(&windres);
         }

@@ -145,6 +145,7 @@ fn main() {
     let kiosk = args.iter().any(|a| a == "--kiosk");
     let direct = args.iter().position(|a| a == "--local").and_then(|i| args.get(i + 1).cloned());
     let windowed = args.iter().any(|a| a == "--window");
+    let to_tray = args.iter().any(|a| a == "--tray");
     if std::env::var_os("SLINT_BACKEND").is_none() {
         let b = if kiosk && !windowed { "linuxkms-software" } else { "winit-software" };
         unsafe { std::env::set_var("SLINT_BACKEND", b) };
@@ -200,8 +201,15 @@ fn main() {
     #[cfg(windows)]
     let _tray = windows_shell(&ui, &c);
 
+    #[cfg(windows)]
+    let hidden = to_tray && _tray.is_some();
+    #[cfg(not(windows))]
+    let hidden = to_tray && false;
+
     c.start();
-    ui.show().expect("show");
+    if !hidden {
+        ui.show().expect("show");
+    }
     slint::run_event_loop_until_quit().expect("event loop");
     rt.shutdown_timeout(Duration::from_millis(200));
 }

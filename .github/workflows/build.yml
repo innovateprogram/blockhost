@@ -65,22 +65,37 @@ jobs:
 
   app-windows:
     name: App (Windows)
-    runs-on: ubuntu-24.04
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: pwsh
     steps:
       - uses: actions/checkout@v4
-      - name: Install MinGW
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
       - name: Install Rust
-        run: rustup toolchain install stable --profile minimal --target x86_64-pc-windows-gnu && rustup default stable
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: app
-          key: windows
-      - run: make app-windows CARGO=cargo
+          key: windows-msvc
+      - run: cd app; cargo build --release --locked
+      - name: Build installer
+        run: |
+          $version = (Select-String -Path Makefile -Pattern '^VERSION := (.+)$').Matches[0].Groups[1].Value
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item app/target/release/blockhost-ui.exe dist/BlockHost.exe
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DAppVersion=$version" packaging/windows/blockhost.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem dist
       - uses: actions/upload-artifact@v4
         with:
           name: BlockHost-windows-x64
-          path: dist/BlockHost.exe
+          path: |
+            dist/BlockHost.exe
+            dist/BlockHost-Setup.exe
           retention-days: 14
 
   iso:
@@ -121,3 +136,39 @@ jobs:
           name: iso-build-log
           path: iso/build.log
           retention-days: 7
+
+  release:
+    name: GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [daemon, app-linux, app-windows, iso]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check versions match the tag
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          make_v=$(sed -n 's/^VERSION := //p' Makefile)
+          cargo_v=$(sed -n 's/^version = "\(.*\)"/\1/p' app/Cargo.toml | head -1)
+          go_v=$(sed -n 's/^var version = "\(.*\)"/\1/p' daemon/main.go)
+          echo "tag=$tag make=$make_v cargo=$cargo_v go=$go_v"
+          [ "$tag" = "$make_v" ] && [ "$tag" = "$cargo_v" ] && [ "$tag" = "$go_v" ]
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Collect files
+        run: |
+          mkdir release
+          cp artifacts/blockhostd-linux-amd64/blockhostd release/blockhostd-linux-amd64
+          cp artifacts/blockhost-ui-linux-amd64/blockhost-ui release/blockhost-ui-linux-amd64
+          cp artifacts/BlockHost-windows-x64/BlockHost-Setup.exe release/
+          cp artifacts/blockhost-os-iso/*.iso release/
+          cd release && sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pre=""
+          case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" release/* --title "BlockHost ${GITHUB_REF_NAME#v}" --generate-notes $pre

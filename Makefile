@@ -15,7 +15,7 @@ web:
 	touch daemon/web/dist/.gitkeep
 
 daemon:
-	cd daemon && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o ../$(BIN) .
+	cd daemon && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o ../$(BIN) .
 
 app:
 	cd app && $(CARGO) build --release
