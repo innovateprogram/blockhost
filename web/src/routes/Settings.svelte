@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, type SystemSettings, type Token, type WifiNetwork, type WifiStatus } from "../lib/api";
+  import { api, type SystemSettings, type TailscaleStatus, type Token, type WifiNetwork, type WifiStatus } from "../lib/api";
   import { logout } from "../lib/state.svelte";
   import Toggle from "../lib/components/Toggle.svelte";
   import Modal from "../lib/components/Modal.svelte";
@@ -12,6 +12,9 @@
   let hostname = $state("");
   let timezone = $state("");
   let sshPort = $state(22);
+  let ts = $state<TailscaleStatus | null>(null);
+  let tsBusy = $state(false);
+  let tsTimer: ReturnType<typeof setTimeout> | undefined;
   let msg = $state<Record<string, { ok: boolean; text: string }>>({});
 
   let pwCurrent = $state("");
@@ -101,10 +104,37 @@
     }
   }
 
+  async function loadTailscale() {
+    clearTimeout(tsTimer);
+    let wait = 15000;
+    try {
+      ts = await api.tailscale();
+      if (ts.enabled && ts.state !== "running") wait = 2000;
+    } catch {
+      wait = 30000;
+    }
+    tsTimer = setTimeout(loadTailscale, wait);
+  }
+
+  async function tailscaleAction(key: "on" | "off" | "logout") {
+    tsBusy = true;
+    msg = { ...msg, tailscale: { ok: true, text: "" } };
+    try {
+      ts = key === "logout" ? await api.tailscaleLogout() : await api.setTailscale(key === "on");
+      if (key !== "on") say("tailscale", true, key === "off" ? "Tailscale turned off." : "Signed out of Tailscale.");
+      loadTailscale();
+    } catch (e) {
+      say("tailscale", false, (e as Error).message);
+    }
+    tsBusy = false;
+  }
+
   onMount(() => {
     load();
     loadWifi();
+    loadTailscale();
     api.timezones().then((t) => (timezones = t)).catch(() => {});
+    return () => clearTimeout(tsTimer);
   });
 
   async function run(key: string, fn: () => Promise<unknown>, okText: string) {
@@ -357,6 +387,43 @@
     </section>
 
     <section class="panel section">
+      <h2>Remote access</h2>
+      <div class="svc">
+        <div>
+          <b>Tailscale</b>
+          <p class="muted">Use the BlockHost app away from home through your own private Tailscale network. Nothing is opened to the internet. Install Tailscale on your PC and sign in with the same account.</p>
+        </div>
+        <Toggle
+          checked={!!ts?.enabled}
+          disabled={readOnly || !ts?.installed || tsBusy}
+          label="Tailscale"
+          onchange={(v) => tailscaleAction(v ? "on" : "off")}
+        />
+      </div>
+      {#if ts && !ts.installed}
+        <p class="muted small">Tailscale is not installed on this server. Reinstall it from a newer BlockHost OS ISO to use it.</p>
+      {:else if ts?.enabled && (tsBusy || ts.state === "starting" || (ts.state === "login" && !ts.authURL))}
+        <p class="muted small mono">Starting Tailscale...</p>
+      {:else if ts?.enabled && ts.state === "login"}
+        <p class="muted small">Sign in to add this server to your Tailscale network. The link works on any device.</p>
+        <p class="mono small link">{ts.authURL}</p>
+        <div><a class="btn small" href={ts.authURL} target="_blank" rel="noopener noreferrer">Open sign-in page</a></div>
+      {:else if ts?.enabled && ts.state === "running"}
+        <div class="share">
+          <span class="field-label">Tailscale address</span>
+          <span class="mono addr">{ts.ip}</span>
+          {#if ts.name}<span class="mono small muted">{ts.name}</span>{/if}
+        </div>
+        <p class="muted small">{ts.account ? `Signed in as ${ts.account}. ` : ""}The BlockHost app remembers this address and uses it when it cannot reach the server at home.</p>
+        <div><button class="btn small" disabled={readOnly} onclick={() => tailscaleAction("logout")}>Sign out</button></div>
+      {:else if ts?.enabled && ts.state === "stopped"}
+        <p class="muted small">Tailscale is connected to your account but paused. Turn it off and on again to resume.</p>
+      {/if}
+      {#if ts?.error}<div class="error-box">{ts.error}</div>{/if}
+      {@render note("tailscale")}
+    </section>
+
+    <section class="panel section">
       <div class="section-title">
         <h2>Updates</h2>
         {#if sys?.rebootRequired}<span class="warn mono">Reboot required</span>{/if}
@@ -593,6 +660,21 @@
   .svc p {
     font-size: 13px;
     margin: 0;
+  }
+  .share {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px;
+    border: 2px solid var(--accent);
+  }
+  .addr {
+    font-size: 18px;
+    font-weight: 700;
+    word-break: break-all;
+  }
+  .link {
+    word-break: break-all;
   }
   .svc {
     display: flex;

@@ -1333,6 +1333,86 @@ impl crate::app::Ctl {
         });
         self.ui(|ui| ui.global::<Wifi>().set_networks(model(Vec::<WifiItem>::new())));
         self.wifi_refresh(false);
+        self.ui(|ui| {
+            let t = ui.global::<Ts>();
+            t.set_loaded(false);
+            t.set_busy(false);
+            t.set_error(SharedString::new());
+            t.set_msg(msg(true, ""));
+        });
+        let Some(client) = self.client() else { return };
+        let c = self.clone();
+        self.page_spawn(async move {
+            loop {
+                let wait = match client.get::<TailscaleStatus>("/api/system/tailscale").await {
+                    Ok(t) => {
+                        let fast = t.enabled && t.state != "running";
+                        c.push_ts(t);
+                        if fast { 2 } else { 15 }
+                    }
+                    Err(_) => 30,
+                };
+                tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
+            }
+        });
+    }
+
+    fn push_ts(self: &C, t: TailscaleStatus) {
+        self.learn_remote(&t);
+        self.ui(move |ui| {
+            let g = ui.global::<Ts>();
+            g.set_loaded(true);
+            g.set_installed(t.installed);
+            g.set_enabled(t.enabled);
+            g.set_state(t.state.into());
+            g.set_auth_url(t.auth_url.into());
+            g.set_ip(t.ip.into());
+            g.set_name(t.name.into());
+            g.set_account(t.account.into());
+            g.set_error(t.error.into());
+        });
+    }
+
+    pub fn ts_action(self: &C, what: &'static str) {
+        self.activity();
+        let Some(client) = self.client() else { return };
+        self.ui(|ui| {
+            let g = ui.global::<Ts>();
+            g.set_busy(true);
+            g.set_msg(msg(true, ""));
+        });
+        let c = self.clone();
+        self.spawn(async move {
+            let r = match what {
+                "on" => client.put::<TailscaleStatus, _>("/api/system/tailscale", &json!({"enabled": true})).await,
+                "off" => client.put::<TailscaleStatus, _>("/api/system/tailscale", &json!({"enabled": false})).await,
+                _ => client.post_empty::<TailscaleStatus>("/api/system/tailscale/logout").await,
+            };
+            match r {
+                Ok(t) => {
+                    let done = match what {
+                        "off" => "Tailscale turned off.",
+                        "logout" => "Signed out of Tailscale.",
+                        _ => "",
+                    };
+                    c.push_ts(t);
+                    c.ui(move |ui| ui.global::<Ts>().set_msg(msg(true, done)));
+                }
+                Err(e) => {
+                    let m = e.msg.clone();
+                    c.ui(move |ui| ui.global::<Ts>().set_msg(msg(false, m)));
+                }
+            }
+            c.ui(|ui| ui.global::<Ts>().set_busy(false));
+        });
+    }
+
+    pub fn ts_open_link(self: &C) {
+        let Some(ui) = self.weak.upgrade() else { return };
+        let url = ui.global::<Ts>().get_auth_url().to_string();
+        if !url.is_empty() {
+            self.open_url(&url);
+        }
     }
 
     async fn load_tokens(self: &C) {

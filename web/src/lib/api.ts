@@ -158,6 +158,17 @@ export interface Service {
   enabled: boolean;
 }
 
+export interface TailscaleStatus {
+  installed: boolean;
+  enabled: boolean;
+  state: "off" | "starting" | "login" | "running" | "stopped";
+  authURL?: string;
+  ip?: string;
+  name?: string;
+  account?: string;
+  error?: string;
+}
+
 export interface SystemSettings {
   hostname: string;
   timezone: string;
@@ -299,6 +310,9 @@ export const api = {
   timezones: () => request<string[]>("GET", "/api/system/timezones"),
   setHostname: (hostname: string) => request<SystemSettings>("PUT", "/api/system/hostname", { hostname }),
   setTimezone: (timezone: string) => request<SystemSettings>("PUT", "/api/system/timezone", { timezone }),
+  tailscale: () => request<TailscaleStatus>("GET", "/api/system/tailscale"),
+  setTailscale: (enabled: boolean) => request<TailscaleStatus>("PUT", "/api/system/tailscale", { enabled }),
+  tailscaleLogout: () => request<TailscaleStatus>("POST", "/api/system/tailscale/logout"),
   setSSH: (enabled: boolean, port: number) => request<SystemSettings>("PUT", "/api/system/ssh", { enabled, port }),
   setSamba: (enabled: boolean, password: string) => request<SystemSettings>("PUT", "/api/system/samba", { enabled, password }),
   setDisplay: (mode: "screen" | "headless") => request<SystemSettings>("PUT", "/api/system/display", { mode }),

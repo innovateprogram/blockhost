@@ -29,7 +29,7 @@ impl std::fmt::Display for ApiError {
 }
 
 impl ApiError {
-    fn net(e: impl std::fmt::Display) -> Self {
+    pub fn net(e: impl std::fmt::Display) -> Self {
         ApiError { status: None, msg: e.to_string() }
     }
     pub fn offline(&self) -> bool {

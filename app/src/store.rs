@@ -11,6 +11,7 @@ pub struct Saved {
     pub fingerprint: String,
     pub token: String,
     pub token_id: String,
+    pub remote: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default, Debug)]

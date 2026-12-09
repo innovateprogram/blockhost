@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+apt-get update
+apt-get install -y --no-install-recommends tailscale
+systemctl disable tailscaled.service
+apt-get clean

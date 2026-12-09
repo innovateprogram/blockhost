@@ -446,6 +446,23 @@ export global Term {
     in property <int> scrollback;
 }
 
+export global Ts {
+    in property <bool> loaded;
+    in property <bool> installed;
+    in property <bool> enabled;
+    in property <string> state;
+    in property <string> auth-url;
+    in property <string> ip;
+    in property <string> name;
+    in property <string> account;
+    in property <string> error;
+    in property <bool> busy;
+    in property <Msg> msg;
+    callback set(bool);
+    callback open-link();
+    callback sign-out();
+}
+
 export global Sys {
     in property <bool> loaded;
     in property <bool> read-only;

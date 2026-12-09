@@ -108,6 +108,20 @@ pub struct AuthState {
 
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase", default)]
+pub struct TailscaleStatus {
+    pub installed: bool,
+    pub enabled: bool,
+    pub state: String,
+    #[serde(rename = "authURL")]
+    pub auth_url: String,
+    pub ip: String,
+    pub name: String,
+    pub account: String,
+    pub error: String,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
 pub struct Discover {
     pub service: String,
     pub version: String,

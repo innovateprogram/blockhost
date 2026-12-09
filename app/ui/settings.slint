@@ -3,7 +3,7 @@ import { Button, Panel, ErrorBox, WarnBox, OkText, Toggle, Field, Select, TextFi
 import { JobLog } from "views.slint";
 import { Section } from "backups.slint";
 import { WifiList } from "auth.slint";
-import { Sys, Wifi, Shell, Msg, TokenItem } from "state.slint";
+import { Sys, Ts, Wifi, Shell, Msg, TokenItem } from "state.slint";
 
 component Note inherits VerticalLayout {
     in property <Msg> m;
@@ -322,6 +322,109 @@ component ServicesSection inherits Section {
     }
 }
 
+component RemoteSection inherits Section {
+    H2 {
+        text: "REMOTE ACCESS";
+    }
+    Svc {
+        title: "Tailscale";
+        desc: "Use the BlockHost app away from home through your own private Tailscale network. Nothing is opened to the internet. Install Tailscale on your PC and sign in with the same account.";
+        checked: Ts.enabled;
+        enabled: !Sys.read-only && Ts.installed && !Ts.busy;
+        toggled(v) => {
+            Ts.set(v);
+        }
+    }
+    if Ts.loaded && !Ts.installed: Small {
+        text: "Tailscale is not installed on this server. Reinstall it from a newer BlockHost OS ISO to use it.";
+    }
+    if Ts.enabled && (Ts.busy || Ts.state == "starting" || (Ts.state == "login" && Ts.auth-url == "")): Text {
+        text: "Starting Tailscale...";
+        font-family: Theme.mono;
+        font-size: 12px;
+        color: Theme.muted;
+    }
+    if Ts.enabled && !Ts.busy && Ts.state == "login" && Ts.auth-url != "": VerticalLayout {
+        spacing: 8px;
+        Small {
+            text: "Sign in to add this server to your Tailscale network. The link works on any device.";
+        }
+        Text {
+            text: Ts.auth-url;
+            font-family: Theme.mono;
+            font-size: 12px;
+            color: Theme.text;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                text: "Open sign-in page";
+                small: true;
+                clicked => {
+                    Ts.open-link();
+                }
+            }
+        }
+    }
+    if Ts.enabled && !Ts.busy && Ts.state == "running": VerticalLayout {
+        spacing: 8px;
+        Rectangle {
+            border-width: 2px;
+            border-color: Theme.accent;
+            height: tsl.preferred-height + 24px;
+            tsl := VerticalLayout {
+                x: 14px;
+                y: 12px;
+                width: parent.width - 28px;
+                height: self.preferred-height;
+                spacing: 6px;
+                FieldLabel {
+                    text: "TAILSCALE ADDRESS";
+                }
+                Text {
+                    text: Ts.ip;
+                    font-family: Theme.mono;
+                    font-size: 18px;
+                    font-weight: 700;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+                if Ts.name != "": Text {
+                    text: Ts.name;
+                    font-family: Theme.mono;
+                    font-size: 12px;
+                    color: Theme.muted;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        Small {
+            text: (Ts.account != "" ? "Signed in as " + Ts.account + ". " : "") + "The app remembers this address and uses it when it cannot reach the server at home.";
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                text: "Sign out";
+                small: true;
+                enabled: !Sys.read-only;
+                clicked => {
+                    Ts.sign-out();
+                }
+            }
+        }
+    }
+    if Ts.enabled && !Ts.busy && Ts.state == "stopped": Small {
+        text: "Tailscale is connected to your account but paused. Turn it off and on again to resume.";
+    }
+    if Ts.error != "": ErrorBox {
+        text: Ts.error;
+    }
+    Note {
+        m: Ts.msg;
+    }
+}
+
 component UpdatesSection inherits Section {
     HorizontalLayout {
         H2 {
@@ -555,6 +658,7 @@ component LeftCol inherits VerticalLayout {
     WifiSection { }
     DisplaySection { }
     ServicesSection { }
+    RemoteSection { }
     UpdatesSection { }
     PowerSection { }
 }

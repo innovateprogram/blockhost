@@ -387,6 +387,11 @@ fn wire(ui: &AppWindow, c: &C) {
     t.on_paste(cb!(c; => c.term_paste()));
     t.on_scroll(cb!(c; n => c.term_scroll(n)));
 
+    let ts = ui.global::<Ts>();
+    ts.on_set(cb!(c; v => c.ts_action(if v { "on" } else { "off" })));
+    ts.on_open_link(cb!(c; => c.ts_open_link()));
+    ts.on_sign_out(cb!(c; => c.ts_action("logout")));
+
     let y = ui.global::<Sys>();
     y.on_save_hostname(cb!(c; => c.sys_cb("hostname", String::new())));
     y.on_save_ssh_port(cb!(c; => c.sys_cb("ssh-port", String::new())));

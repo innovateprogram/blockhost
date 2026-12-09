@@ -103,6 +103,34 @@ func (a *API) setSSH(w http.ResponseWriter, r *http.Request) {
 	a.systemSettings(w, r)
 }
 
+func (a *API) getTailscale(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, system.TailscaleStatus(r.Context()))
+}
+
+func (a *API) setTailscale(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Enabled bool `json:"enabled"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	if err := system.SetTailscale(r.Context(), req.Enabled); err != nil {
+		writeErr(w, err)
+		return
+	}
+	log.Printf("tailscale enabled=%v by %s", req.Enabled, clientIP(r))
+	a.getTailscale(w, r)
+}
+
+func (a *API) tailscaleLogout(w http.ResponseWriter, r *http.Request) {
+	if err := system.TailscaleLogout(r.Context()); err != nil {
+		writeErr(w, err)
+		return
+	}
+	log.Printf("tailscale signed out by %s", clientIP(r))
+	a.getTailscale(w, r)
+}
+
 func (a *API) setSamba(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Enabled  bool   `json:"enabled"`

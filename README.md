@@ -60,6 +60,8 @@ For development in WSL (WSLg shows the window): `app/target/debug/blockhost-ui -
 
 Browser access to the web panel is off by default on BlockHost OS. Turn it on in Settings > Services. The app always works over HTTPS.
 
+To use the app away from home, turn on Tailscale in Settings > Remote access, open the sign-in link and log in. Install Tailscale on the PC with the same account. After the app has connected once at home it remembers the server's Tailscale address, tries both addresses at the same time and uses whichever answers, preferring the home one. Nothing is opened to the internet.
+
 ## GitHub Actions builds
 
 `.github/workflows/build.yml` runs on every push. It builds the web UI and daemon, the Linux app (in Debian 13), the Windows app (`BlockHost.exe`, cross-built with MinGW) and the ISO (live-build in a privileged Debian 13 container), and uploads each as an artifact. Download them from the run's page, or with the GitHub CLI:
@@ -187,6 +189,8 @@ Everything except `/api/discover`, `/api/auth/state`, `/api/auth/login`, `/api/a
 | GET | `/api/terminal` | WebSocket PTY: binary frames, `{"t":"resize","cols","rows"}` |
 | GET | `/api/system/settings`, `/api/system/timezones` | system info |
 | PUT | `/api/system/{hostname,timezone,ssh,samba,display}` | system settings (root only); display is `{mode: "screen" or "headless"}`, ssh is `{enabled, port}` |
+| GET / PUT | `/api/system/tailscale` | Tailscale status `{installed, enabled, state, authURL, ip, name, account, error}` / `{enabled}` (root only) |
+| POST | `/api/system/tailscale/logout` | sign this server out of Tailscale |
 | POST | `/api/system/{update,reboot,shutdown}` | updates and power (root only) |
 | GET | `/api/stats`, `/api/stats/history?minutes=60`, `/api/servers/{id}/history` | stats |
 | GET | `/api/versions/{vanilla,paper,fabric}` | available versions |

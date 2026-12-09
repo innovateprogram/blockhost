@@ -9,7 +9,7 @@ use tokio::runtime::Handle;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::task::AbortHandle;
 
-use crate::api::{ApiError, Client, enc};
+use crate::api::{ApiError, Client, Res, enc};
 use crate::chart::{self, Chart, Fmt};
 use crate::model::*;
 use crate::store::{Saved, Store};
@@ -442,6 +442,9 @@ impl Ctl {
             }
             if let Ok(sys) = client.get::<SystemInfo>("/api/system").await {
                 c.st.lock().unwrap().mem_total = (sys.mem_total / 1048576.0) as i64;
+            }
+            if let Ok(t) = client.get::<TailscaleStatus>("/api/system/tailscale").await {
+                c.learn_remote(&t);
             }
             c.ui(|ui| {
                 let sh = ui.global::<Shell>();
@@ -1032,9 +1035,33 @@ impl Ctl {
         });
         let c = self.clone();
         self.spawn(async move {
-            let probe = Client::remote(&address, None);
-            let d = probe.discover().await;
-            let fp = probe.seen_fingerprint().unwrap_or_default();
+            let saved = c.store.lock().unwrap().get(&address).cloned();
+            let remote = saved.as_ref().filter(|s| !s.fingerprint.is_empty()).map(|s| s.remote.clone()).filter(|r| !r.is_empty() && !r.eq_ignore_ascii_case(&address));
+            let pin = saved.as_ref().map(|s| s.fingerprint.clone()).unwrap_or_default();
+            let (via, d, fp) = match remote {
+                None => probe(address.clone()).await,
+                Some(r) => {
+                    let mut near = Box::pin(probe(address.clone()));
+                    let mut far = Box::pin(async {
+                        let x = probe(r).await;
+                        if x.1.is_ok() && !x.2.eq_ignore_ascii_case(&pin) {
+                            return (x.0, Err(ApiError::net("its certificate does not match the saved one")), x.2);
+                        }
+                        x
+                    });
+                    tokio::select! {
+                        a = &mut near => if a.1.is_ok() { a } else { let b = far.await; if b.1.is_ok() { b } else { a } },
+                        b = &mut far => if b.1.is_err() {
+                            near.await
+                        } else {
+                            match tokio::time::timeout(Duration::from_millis(1500), &mut near).await {
+                                Ok(a) if a.1.is_ok() => a,
+                                _ => b,
+                            }
+                        },
+                    }
+                }
+            };
             let d = match d {
                 Ok(d) if d.service == "blockhost" => d,
                 Ok(_) => {
@@ -1046,10 +1073,9 @@ impl Ctl {
                     return;
                 }
             };
-            let saved = c.store.lock().unwrap().get(&address).cloned();
             if let Some(s) = &saved {
                 if !s.fingerprint.is_empty() && s.fingerprint.eq_ignore_ascii_case(&fp) {
-                    c.proceed(address, d.hostname);
+                    c.proceed(address, via, d.hostname);
                     return;
                 }
             }
@@ -1067,6 +1093,21 @@ impl Ctl {
                 ui.global::<Shell>().set_screen("connect".into());
             });
         });
+    }
+
+    pub fn learn_remote(self: &C, t: &TailscaleStatus) {
+        if self.kiosk || self.direct.is_some() {
+            return;
+        }
+        let key = self.st.lock().unwrap().key.clone();
+        let ip = if t.state == "running" { t.ip.clone() } else if t.enabled { return } else { String::new() };
+        let mut store = self.store.lock().unwrap();
+        if let Some(e) = store.get_mut(&key) {
+            if e.remote != ip && e.address != ip {
+                e.remote = ip;
+                store.save();
+            }
+        }
     }
 
     fn connect_error(&self, m: String) {
@@ -1094,10 +1135,10 @@ impl Ctl {
             }
             store.upsert(e);
         }
-        self.proceed(address, name);
+        self.proceed(address.clone(), address, name);
     }
 
-    fn proceed(self: &C, address: String, hostname: String) {
+    fn proceed(self: &C, address: String, via: String, hostname: String) {
         self.stop_conn();
         let saved = {
             let mut store = self.store.lock().unwrap();
@@ -1110,7 +1151,7 @@ impl Ctl {
             store.save();
             store.get(&address).cloned().unwrap_or_default()
         };
-        let client = Client::remote(&address, Some(saved.fingerprint.clone())).with_token(Some(saved.token.clone()).filter(|t| !t.is_empty()));
+        let client = Client::remote(&via, Some(saved.fingerprint.clone())).with_token(Some(saved.token.clone()).filter(|t| !t.is_empty()));
         {
             let mut st = self.st.lock().unwrap();
             st.client = Some(client);
@@ -1121,7 +1162,13 @@ impl Ctl {
             st.prev_states.clear();
             st.loaded = false;
         }
-        let shown = if saved.name.is_empty() || saved.name == address { address.clone() } else { format!("{} ({})", saved.name, address) };
+        let shown = if via != address {
+            format!("{} (via Tailscale)", if saved.name.is_empty() { &address } else { &saved.name })
+        } else if saved.name.is_empty() || saved.name == address {
+            address.clone()
+        } else {
+            format!("{} ({})", saved.name, address)
+        };
         self.ui(move |ui| {
             ui.global::<Connect>().set_busy(false);
             ui.global::<Connect>().set_step("list".into());
@@ -1185,4 +1232,11 @@ impl Ctl {
     pub fn path(&self, rel: &str) -> String {
         format!("{}{}", self.sv_path(), rel)
     }
+}
+
+async fn probe(address: String) -> (String, Res<Discover>, String) {
+    let p = Client::remote(&address, None);
+    let d = p.discover().await;
+    let fp = p.seen_fingerprint().unwrap_or_default();
+    (address, d, fp)
 }
