@@ -978,12 +978,13 @@ impl crate::app::Ctl {
     fn push_public(&self, p: PublicStatus) {
         self.ui(move |ui| {
             let g = ui.global::<SrvSet>();
-            let address = if p.external_ip.is_empty() {
+            let host = if p.hostname.is_empty() { p.external_ip.clone() } else { p.hostname.clone() };
+            let address = if host.is_empty() {
                 "Port open".to_string()
             } else if p.port == 25565 {
-                p.external_ip.clone()
+                host
             } else {
-                format!("{}:{}", p.external_ip, p.port)
+                format!("{host}:{}", p.port)
             };
             let local = if p.local_ip.is_empty() { "this server".to_string() } else { p.local_ip.clone() };
             g.set_pub_loaded(true);
@@ -1321,6 +1322,7 @@ impl crate::app::Ctl {
             let w = ui.global::<Wifi>();
             w.set_error(SharedString::new());
             w.set_ok_text(SharedString::new());
+            crate::ddns::clear(ui);
         });
         let Some(client) = self.client() else { return };
         let c = self.clone();
@@ -1342,6 +1344,7 @@ impl crate::app::Ctl {
             }
             c.load_tokens().await;
             c.load_update().await;
+            c.load_ddns().await;
         });
         self.ui(|ui| ui.global::<Wifi>().set_networks(model(Vec::<WifiItem>::new())));
         self.wifi_refresh(false);

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"github.com/creack/pty"
 	"github.com/gorilla/websocket"
 
+	"blockhost/daemon/internal/ddns"
 	"blockhost/daemon/internal/jobs"
 	"blockhost/daemon/internal/system"
 )
@@ -101,6 +103,36 @@ func (a *API) setSSH(w http.ResponseWriter, r *http.Request) {
 	}
 	log.Printf("ssh enabled=%v port=%d by %s", req.Enabled, system.SSHPort(), clientIP(r))
 	a.systemSettings(w, r)
+}
+
+func (a *API) ddnsView(st ddns.Status) map[string]any {
+	return map[string]any{"status": st, "providers": ddns.Providers}
+}
+
+func (a *API) getDDNS(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, a.ddnsView(a.DDNS.Status()))
+}
+
+func (a *API) setDDNS(w http.ResponseWriter, r *http.Request) {
+	var c ddns.Config
+	if !decode(w, r, &c) {
+		return
+	}
+	if _, err := a.DDNS.Set(c); err != nil {
+		var ve *ddns.ValidationError
+		if errors.As(err, &ve) {
+			writeError(w, http.StatusBadRequest, ve.Msg)
+			return
+		}
+		writeErr(w, err)
+		return
+	}
+	log.Printf("dynamic DNS set to %q by %s", c.Provider, clientIP(r))
+	writeJSON(w, http.StatusOK, a.ddnsView(a.DDNS.Sync(r.Context(), true)))
+}
+
+func (a *API) updateDDNS(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, a.ddnsView(a.DDNS.Sync(r.Context(), true)))
 }
 
 func (a *API) getTailscale(w http.ResponseWriter, r *http.Request) {

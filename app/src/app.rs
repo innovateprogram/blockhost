@@ -32,6 +32,7 @@ pub struct St {
     pub task_logs: HashSet<String>,
     pub task_log_text: HashMap<String, String>,
     pub task_edit: crate::tasks::TaskEdit,
+    pub ddns: crate::ddns::DdnsForm,
     pub client: Option<Client>,
     pub key: String,
     pub name: String,

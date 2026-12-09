@@ -18,6 +18,7 @@ type PublicStatus struct {
 	Port       int        `json:"port"`
 	LocalIP    string     `json:"localIP"`
 	ExternalIP string     `json:"externalIP"`
+	Hostname   string     `json:"hostname,omitempty"`
 	Shared     bool       `json:"shared"`
 	Error      string     `json:"error,omitempty"`
 	Checked    *time.Time `json:"checked,omitempty"`
@@ -216,10 +217,17 @@ func (m *Manager) Public(id string) (PublicStatus, error) {
 	st, ok := m.public.status[id]
 	m.public.mu.Unlock()
 	if !cfg.Public {
-		return PublicStatus{State: "off", Port: cfg.Port, LocalIP: defaultLocalIP()}, nil
+		st := PublicStatus{State: "off", Port: cfg.Port, LocalIP: defaultLocalIP()}
+		if m.PublicName != nil {
+			st.Hostname = m.PublicName()
+		}
+		return st, nil
 	}
 	if !ok || st.Port != cfg.Port {
 		return PublicStatus{Enabled: true, State: "working", Port: cfg.Port, LocalIP: defaultLocalIP()}, nil
+	}
+	if m.PublicName != nil {
+		st.Hostname = m.PublicName()
 	}
 	return st, nil
 }

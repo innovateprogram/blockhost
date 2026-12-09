@@ -3,7 +3,7 @@ import { Button, Panel, ErrorBox, WarnBox, OkText, Toggle, Field, Select, TextFi
 import { JobLog } from "views.slint";
 import { Section } from "backups.slint";
 import { WifiList } from "auth.slint";
-import { Sys, Ts, Upd, Wifi, Shell, Msg, TokenItem } from "state.slint";
+import { Sys, Ts, Upd, Ddns, Wifi, Shell, Msg, TokenItem } from "state.slint";
 
 component Note inherits VerticalLayout {
     in property <Msg> m;
@@ -422,6 +422,114 @@ component RemoteSection inherits Section {
     }
     Note {
         m: Ts.msg;
+    }
+    VerticalLayout {
+        spacing: 2px;
+        Text {
+            text: "Dynamic DNS";
+            font-weight: 700;
+            font-size: 14px;
+            color: Theme.text;
+        }
+        Text {
+            text: "Gives your home internet connection a name like myserver.duckdns.org that follows your IP when it changes. Use it as the address for players with Internet access turned on.";
+            font-size: 13px;
+            color: Theme.muted;
+            wrap: word-wrap;
+        }
+    }
+    Field {
+        label: "Provider";
+        Select {
+            options: Ddns.provider-names;
+            current-index: Ddns.provider-index;
+            enabled: !Sys.read-only && !Ddns.busy;
+            selected(i) => {
+                Ddns.select(i);
+            }
+        }
+    }
+    if Ddns.help != "": Small {
+        text: Ddns.help;
+    }
+    for f in Ddns.fields: Field {
+        label: f.label;
+        TextField {
+            text: f.value;
+            password: f.secret;
+            placeholder: f.placeholder;
+            enabled: !Sys.read-only;
+            edited(t) => {
+                Ddns.set-field(f.key, t);
+            }
+        }
+    }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        if !Ddns.is-off || Ddns.saved: Button {
+            text: Ddns.busy ? "Saving..." : Ddns.is-off ? "Turn off" : "Save";
+            enabled: !Sys.read-only && !Ddns.busy;
+            clicked => {
+                Ddns.save();
+            }
+        }
+        if Ddns.saved && !Ddns.is-off: Button {
+            text: "Update now";
+            small: true;
+            enabled: !Ddns.busy;
+            clicked => {
+                Ddns.update();
+            }
+        }
+    }
+    if Ddns.saved && !Ddns.is-off && Ddns.state == "ok" && Ddns.address != "": VerticalLayout {
+        spacing: 8px;
+        Rectangle {
+            border-width: 2px;
+            border-color: Theme.accent;
+            height: ddl.preferred-height + 24px;
+            ddl := VerticalLayout {
+                x: 14px;
+                y: 12px;
+                width: parent.width - 28px;
+                height: self.preferred-height;
+                spacing: 6px;
+                FieldLabel {
+                    text: "YOUR ADDRESS";
+                }
+                Text {
+                    text: Ddns.address;
+                    font-family: Theme.mono;
+                    font-size: 18px;
+                    font-weight: 700;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: Ddns.detail;
+                    font-family: Theme.mono;
+                    font-size: 12px;
+                    color: Theme.muted;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        if Ddns.message != "": Small {
+            text: Ddns.message;
+        }
+    }
+    if Ddns.saved && !Ddns.is-off && Ddns.state == "working": Text {
+        text: "Updating...";
+        font-family: Theme.mono;
+        font-size: 12px;
+        color: Theme.muted;
+    }
+    if Ddns.saved && Ddns.error != "": ErrorBox {
+        text: Ddns.error;
+    }
+    Note {
+        m: Ddns.msg;
     }
 }
 

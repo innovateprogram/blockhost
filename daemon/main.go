@@ -18,6 +18,7 @@ import (
 
 	"blockhost/daemon/internal/api"
 	"blockhost/daemon/internal/auth"
+	"blockhost/daemon/internal/ddns"
 	"blockhost/daemon/internal/java"
 	"blockhost/daemon/internal/jobs"
 	"blockhost/daemon/internal/mcrun"
@@ -29,6 +30,7 @@ import (
 	"blockhost/daemon/internal/tasks"
 	"blockhost/daemon/internal/tlscert"
 	"blockhost/daemon/internal/update"
+	"blockhost/daemon/internal/upnp"
 	"blockhost/daemon/internal/wifisetup"
 	"blockhost/daemon/web"
 )
@@ -148,6 +150,11 @@ func main() {
 	}
 	go tm.Run(bg)
 
+	dd := ddns.New(dir)
+	dd.PublicIP = upnp.PublicIP
+	mgr.PublicName = dd.Address
+	go dd.Run(bg)
+
 	up := update.New(version, dir)
 	up.CanRun = func() bool {
 		return system.IsRoot() && system.HasSystemd() && strings.HasPrefix(os.Args[0], "/usr/bin/")
@@ -160,6 +167,7 @@ func main() {
 	go up.Run(bg)
 
 	a := &api.API{
+		DDNS:        dd,
 		Tasks:       tm,
 		Updater:     up,
 		Version:     version,

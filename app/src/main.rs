@@ -5,6 +5,7 @@ slint::include_modules!();
 mod api;
 mod app;
 mod chart;
+mod ddns;
 mod discovery;
 mod fmt;
 mod model;
@@ -397,6 +398,12 @@ fn wire(ui: &AppWindow, c: &C) {
     t.on_reconnect(cb!(c; => c.open_terminal()));
     t.on_paste(cb!(c; => c.term_paste()));
     t.on_scroll(cb!(c; n => c.term_scroll(n)));
+
+    let dn = ui.global::<Ddns>();
+    dn.on_select(cb!(c; i => c.ddns_select(i)));
+    dn.on_set_field(cb!(c; k, v => c.ddns_set_field(k.to_string(), v.to_string())));
+    dn.on_save(cb!(c; => c.ddns_action("save")));
+    dn.on_update(cb!(c; => c.ddns_action("update")));
 
     let tk = ui.global::<Tasks>();
     tk.on_new_task(cb!(c; => c.task_new()));

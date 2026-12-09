@@ -32,6 +32,7 @@ export interface Server {
 }
 
 export interface PublicStatus {
+  hostname?: string;
   enabled: boolean;
   state: "off" | "working" | "open" | "failed";
   port: number;
@@ -156,6 +157,41 @@ export interface Token {
 export interface Service {
   available: boolean;
   enabled: boolean;
+}
+
+export interface DDNSField {
+  key: "domain" | "username" | "token" | "zone" | "url";
+  label: string;
+  placeholder?: string;
+  secret?: boolean;
+}
+
+export interface DDNSProvider {
+  id: string;
+  name: string;
+  help: string;
+  fields: DDNSField[] | null;
+}
+
+export interface DDNSStatus {
+  provider: string;
+  domain?: string;
+  username?: string;
+  zone?: string;
+  url?: string;
+  hasToken: boolean;
+  address?: string;
+  ip?: string;
+  state: "off" | "working" | "ok" | "failed";
+  message?: string;
+  error?: string;
+  updated?: string;
+  checked?: string;
+}
+
+export interface DDNSView {
+  status: DDNSStatus;
+  providers: DDNSProvider[];
 }
 
 export interface TaskStep {
@@ -368,6 +404,9 @@ export const api = {
   timezones: () => request<string[]>("GET", "/api/system/timezones"),
   setHostname: (hostname: string) => request<SystemSettings>("PUT", "/api/system/hostname", { hostname }),
   setTimezone: (timezone: string) => request<SystemSettings>("PUT", "/api/system/timezone", { timezone }),
+  ddns: () => request<DDNSView>("GET", "/api/system/ddns"),
+  setDDNS: (c: { provider: string; domain?: string; username?: string; token?: string; zone?: string; url?: string }) => request<DDNSView>("PUT", "/api/system/ddns", c),
+  updateDDNS: () => request<DDNSView>("POST", "/api/system/ddns/update"),
   tasks: () => request<Task[]>("GET", "/api/tasks"),
   task: (id: string) => request<Task>("GET", `/api/tasks/${enc(id)}`),
   createTask: (t: TaskInput) => request<Task>("POST", "/api/tasks", t),

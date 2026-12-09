@@ -298,3 +298,18 @@ func Shared(ip string) bool {
 	_, cgnat, _ := net.ParseCIDR("100.64.0.0/10")
 	return cgnat.Contains(a)
 }
+
+func PublicIP(ctx context.Context) (string, error) {
+	g, err := Discover(ctx, 3*time.Second)
+	if err != nil {
+		return "", err
+	}
+	ip, err := g.ExternalIP(ctx)
+	if err != nil {
+		return "", err
+	}
+	if Shared(ip) {
+		return "", errors.New("the router's address is not public")
+	}
+	return ip, nil
+}

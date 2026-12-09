@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, type SystemSettings, type TailscaleStatus, type Token, type UpdateStatus, type WifiNetwork, type WifiStatus } from "../lib/api";
+  import { api, type SystemSettings, type DDNSView, type TailscaleStatus, type Token, type UpdateStatus, type WifiNetwork, type WifiStatus } from "../lib/api";
   import { logout } from "../lib/state.svelte";
   import Toggle from "../lib/components/Toggle.svelte";
   import Modal from "../lib/components/Modal.svelte";
@@ -12,6 +12,10 @@
   let hostname = $state("");
   let timezone = $state("");
   let sshPort = $state(22);
+  let dd = $state<DDNSView | null>(null);
+  let ddForm = $state<Record<string, string>>({ provider: "" });
+  let ddBusy = $state(false);
+  const ddProvider = $derived(dd?.providers.find((p) => p.id === ddForm.provider));
   let bh = $state<UpdateStatus | null>(null);
   let bhJob = $state<string | null>(null);
   let bhBusy = $state(false);
@@ -107,6 +111,36 @@
     }
   }
 
+  function fillDDNS(v: DDNSView) {
+    dd = v;
+    const s = v.status;
+    ddForm = { provider: s.provider, domain: s.domain ?? "", username: s.username ?? "", zone: s.zone ?? "", url: s.url ?? "", token: "" };
+  }
+
+  async function loadDDNS() {
+    try {
+      fillDDNS(await api.ddns());
+    } catch {}
+  }
+
+  async function ddnsAction(key: "save" | "update" | "off") {
+    ddBusy = true;
+    msg = { ...msg, ddns: { ok: true, text: "" } };
+    try {
+      if (key === "update") fillDDNS(await api.updateDDNS());
+      else if (key === "off") {
+        fillDDNS(await api.setDDNS({ provider: "" }));
+        say("ddns", true, "Dynamic DNS turned off.");
+      } else {
+        fillDDNS(await api.setDDNS({ ...ddForm, provider: ddForm.provider }));
+        if (dd?.status.state === "ok") say("ddns", true, "Saved and updated.");
+      }
+    } catch (e) {
+      say("ddns", false, (e as Error).message);
+    }
+    ddBusy = false;
+  }
+
   async function loadUpdate() {
     try {
       bh = await api.blockhostUpdate();
@@ -159,6 +193,7 @@
     loadWifi();
     loadTailscale();
     loadUpdate();
+    loadDDNS();
     api.timezones().then((t) => (timezones = t)).catch(() => {});
     return () => clearTimeout(tsTimer);
   });
@@ -447,6 +482,52 @@
       {/if}
       {#if ts?.error}<div class="error-box">{ts.error}</div>{/if}
       {@render note("tailscale")}
+
+      <div class="svc">
+        <div>
+          <b>Dynamic DNS</b>
+          <p class="muted">Gives your home internet connection a name like <span class="mono">myserver.duckdns.org</span> that follows your IP when it changes. Use it as the address for players with Internet access turned on.</p>
+        </div>
+      </div>
+      <label class="field">
+        <span>Provider</span>
+        <select bind:value={ddForm.provider} disabled={ddBusy}>
+          <option value="">Off</option>
+          {#each dd?.providers ?? [] as p}<option value={p.id}>{p.name}</option>{/each}
+        </select>
+      </label>
+      {#if ddProvider}
+        <p class="muted small">{ddProvider.help}</p>
+        {#each ddProvider.fields ?? [] as f}
+          <label class="field">
+            <span>{f.label}</span>
+            {#if f.secret}
+              <input type="password" autocomplete="off" bind:value={ddForm[f.key]} placeholder={dd?.status.provider === ddForm.provider && dd?.status.hasToken ? "Saved (leave empty to keep)" : (f.placeholder ?? "")} />
+            {:else}
+              <input type="text" bind:value={ddForm[f.key]} placeholder={f.placeholder ?? ""} />
+            {/if}
+          </label>
+        {/each}
+      {/if}
+      <div class="row-gap">
+        {#if ddForm.provider}<button class="btn" disabled={ddBusy} onclick={() => ddnsAction("save")}>{ddBusy ? "Saving..." : "Save"}</button>{/if}
+        {#if dd && dd.status.provider && dd.status.provider === ddForm.provider}<button class="btn small" disabled={ddBusy} onclick={() => ddnsAction("update")}>Update now</button>{/if}
+        {#if dd?.status.provider && !ddForm.provider}<button class="btn" disabled={ddBusy} onclick={() => ddnsAction("off")}>Turn off</button>{/if}
+      </div>
+      {#if dd && dd.status.provider && dd.status.provider === ddForm.provider}
+        {#if dd.status.state === "ok" && dd.status.address}
+          <div class="share">
+            <span class="field-label">Your address</span>
+            <span class="mono addr">{dd.status.address}</span>
+            <span class="mono small muted">Points to {dd.status.ip}{dd.status.updated ? ` · updated ${new Date(dd.status.updated).toLocaleString()}` : ""}</span>
+          </div>
+          {#if dd.status.message}<p class="muted small">{dd.status.message}</p>{/if}
+        {:else if dd.status.state === "working"}
+          <p class="muted small mono">Updating...</p>
+        {/if}
+        {#if dd.status.error}<div class="error-box">{dd.status.error}</div>{/if}
+      {/if}
+      {@render note("ddns")}
     </section>
 
     <section class="panel section">

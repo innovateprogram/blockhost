@@ -35,6 +35,7 @@ pub struct PublicStatus {
     pub local_ip: String,
     #[serde(rename = "externalIP")]
     pub external_ip: String,
+    pub hostname: String,
     pub shared: bool,
     pub error: String,
 }
@@ -104,6 +105,48 @@ pub struct AuthState {
     pub hostname: String,
     pub timezone: String,
     pub version: String,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct DdnsField {
+    pub key: String,
+    pub label: String,
+    pub placeholder: String,
+    pub secret: bool,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct DdnsProvider {
+    pub id: String,
+    pub name: String,
+    pub help: String,
+    pub fields: Option<Vec<DdnsField>>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DdnsStatus {
+    pub provider: String,
+    pub domain: String,
+    pub username: String,
+    pub zone: String,
+    pub url: String,
+    pub has_token: bool,
+    pub address: String,
+    pub ip: String,
+    pub state: String,
+    pub message: String,
+    pub error: String,
+    pub updated: Option<String>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct DdnsView {
+    pub status: DdnsStatus,
+    pub providers: Vec<DdnsProvider>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]

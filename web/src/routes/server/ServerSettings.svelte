@@ -59,7 +59,7 @@
   let pub = $state<PublicStatus | null>(null);
   let pubBusy = $state(false);
   let pubError = $state("");
-  const pubAddress = $derived(pub ? pub.externalIP + (pub.port === 25565 ? "" : `:${pub.port}`) : "");
+  const pubAddress = $derived(pub ? (pub.hostname || pub.externalIP) + (pub.port === 25565 ? "" : `:${pub.port}`) : "");
 
   const changed = $derived(Object.keys(values).filter((k) => values[k] !== original[k]));
   const maxRAM = $derived(Math.max(1024, Math.floor((memTotalMB - 1024) / 256) * 256));

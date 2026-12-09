@@ -540,6 +540,35 @@ export global Upd {
     callback app-update();
 }
 
+export struct DdnsFieldItem {
+    key: string,
+    label: string,
+    placeholder: string,
+    secret: bool,
+    value: string,
+}
+
+export global Ddns {
+    in property <bool> loaded;
+    in property <[string]> provider-names;
+    in property <int> provider-index;
+    in property <string> help;
+    in property <[DdnsFieldItem]> fields;
+    in property <bool> saved;
+    in property <bool> is-off;
+    in property <string> state;
+    in property <string> address;
+    in property <string> detail;
+    in property <string> message;
+    in property <string> error;
+    in property <bool> busy;
+    in property <Msg> msg;
+    callback select(int);
+    callback set-field(string, string);
+    callback save();
+    callback update();
+}
+
 export global Ts {
     in property <bool> loaded;
     in property <bool> installed;
