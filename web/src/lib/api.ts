@@ -31,8 +31,19 @@ export interface Server {
   public: boolean;
 }
 
+export interface CrossplayStatus {
+  available: boolean;
+  enabled: boolean;
+  installed: boolean;
+  port: number;
+  reason?: string;
+  needsRestart: boolean;
+}
+
 export interface PublicStatus {
   hostname?: string;
+  bedrock?: number;
+  bedrockOK?: boolean;
   enabled: boolean;
   state: "off" | "working" | "open" | "failed";
   port: number;
@@ -397,6 +408,8 @@ export const api = {
   deleteBackup: (id: string, name: string) => request<void>("DELETE", `${sv(id)}/backups/${enc(name)}`),
   backupURL: (id: string, name: string) => `${sv(id)}/backups/${enc(name)}`,
 
+  crossplay: (id: string) => request<CrossplayStatus>("GET", `/api/servers/${enc(id)}/crossplay`),
+  setCrossplay: (id: string, enabled: boolean) => request<Job>("PUT", `/api/servers/${enc(id)}/crossplay`, { enabled }),
   publicStatus: (id: string) => request<PublicStatus>("GET", `/api/servers/${enc(id)}/public`),
   setPublic: (id: string, enabled: boolean) => request<PublicStatus>("PUT", `/api/servers/${enc(id)}/public`, { enabled }),
   checkPublic: (id: string) => request<PublicStatus>("POST", `/api/servers/${enc(id)}/public/check`),

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, type Player, type Property, type PublicStatus, type Server } from "../../lib/api";
+  import { api, type CrossplayStatus, type Player, type Property, type PublicStatus, type Server } from "../../lib/api";
   import { upsertServer } from "../../lib/state.svelte";
   import { mb } from "../../lib/format";
   import Toggle from "../../lib/components/Toggle.svelte";
@@ -53,6 +53,9 @@
   let listBusy = $state(false);
 
   let radius = $state(2000);
+  let cross = $state<CrossplayStatus | null>(null);
+  let crossJob = $state<string | null>(null);
+  let crossError = $state("");
   let pregenJob = $state<string | null>(null);
   let pregenError = $state("");
 
@@ -97,12 +100,36 @@
     loadLists();
     pub = null;
     loadPublic(id);
+    cross = null;
+    crossJob = null;
+    crossError = "";
+    loadCrossplay(id);
     api.system().then((s) => (memTotalMB = Math.floor(s.memTotal / 1048576))).catch(() => {});
     api.serverJobs(id).then((jobs) => {
       const j = jobs.find((x) => x.kind === "pregen" && x.status === "running");
       if (j) pregenJob = j.id;
+      const c = jobs.find((x) => x.kind === "crossplay" && x.status === "running");
+      if (c) crossJob = c.id;
     }).catch(() => {});
   });
+
+  async function loadCrossplay(id: string) {
+    try {
+      const st = await api.crossplay(id);
+      if (id === server.id) cross = st;
+    } catch (e) {
+      crossError = (e as Error).message;
+    }
+  }
+
+  async function setCrossplay(on: boolean) {
+    crossError = "";
+    try {
+      crossJob = (await api.setCrossplay(server.id, on)).id;
+    } catch (e) {
+      crossError = (e as Error).message;
+    }
+  }
 
   async function loadPublic(id: string) {
     try {
@@ -332,6 +359,35 @@
         <div><button class="btn small" onclick={() => publicAction(() => api.checkPublic(server.id))}>Check again</button></div>
       {/if}
       {#if pubError}<div class="error-box">{pubError}</div>{/if}
+    </div>
+
+    <div class="panel section">
+      <div class="pub-head">
+        <h2>Bedrock crossplay</h2>
+        <Toggle
+          checked={!!cross?.enabled}
+          disabled={!cross?.available || !!crossJob || !!server.task || server.state === "installing"}
+          label="Bedrock crossplay"
+          onchange={setCrossplay}
+        />
+      </div>
+      <p class="muted small">Lets players on phones, tablets, Xbox, PlayStation, Switch and Windows (Bedrock Edition) join this Java server, using Geyser and Floodgate. They do not need a Java account.</p>
+      {#if cross && !cross.available}
+        <p class="muted small">{cross.reason}</p>
+      {:else if cross?.enabled}
+        <div class="share">
+          <span class="field-label">Bedrock address</span>
+          <span class="mono addr">{(pub?.state === "open" && (pub.hostname || pub.externalIP)) || pub?.localIP || "this server"}</span>
+          <span class="mono small muted">Port {cross.port}</span>
+        </div>
+        {#if cross.needsRestart}<div class="warn-box">Restart the server to apply the change.</div>{/if}
+        {#if pub?.enabled && pub.state === "open" && !pub.bedrockOK}
+          <p class="muted small">Your router did not open UDP port {cross.port}. Forward UDP port <span class="mono">{cross.port}</span> to <span class="mono">{pub.localIP || "this server"}</span> by hand for players outside your network.</p>
+        {/if}
+        <p class="muted small">Bedrock players add a server with this address and port. Their names start with a dot (.) in the whitelist and operator lists.</p>
+      {/if}
+      {#if crossError}<div class="error-box">{crossError}</div>{/if}
+      {#if crossJob}<JobLog jobId={crossJob} ondone={() => loadCrossplay(server.id)} />{/if}
     </div>
 
     {#each [{ id: "whitelist" as const, title: "Whitelist", items: whitelist, bindKey: "wl" }, { id: "ops" as const, title: "Operators", items: ops, bindKey: "op" }] as l}

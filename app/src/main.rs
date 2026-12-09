@@ -381,6 +381,7 @@ fn wire(ui: &AppWindow, c: &C) {
     g.on_add_player(cb!(c; l, n => c.change_player(l.to_string(), n.to_string(), true)));
     g.on_remove_player(cb!(c; l, n => c.change_player(l.to_string(), n.to_string(), false)));
     g.on_pregen(cb!(c; => c.pregen(false)));
+    g.on_set_crossplay(cb!(c; v => c.set_crossplay(v)));
     g.on_cancel_pregen(cb!(c; => c.pregen(true)));
     g.on_set_public(cb!(c; v => c.public_action(Some(v))));
     g.on_check_public(cb!(c; => c.public_action(None)));

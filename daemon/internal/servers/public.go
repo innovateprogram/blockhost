@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,6 +20,8 @@ type PublicStatus struct {
 	LocalIP    string     `json:"localIP"`
 	ExternalIP string     `json:"externalIP"`
 	Hostname   string     `json:"hostname,omitempty"`
+	Bedrock    int        `json:"bedrock,omitempty"`
+	BedrockOK  bool       `json:"bedrockOK,omitempty"`
 	Shared     bool       `json:"shared"`
 	Error      string     `json:"error,omitempty"`
 	Checked    *time.Time `json:"checked,omitempty"`
@@ -108,11 +111,15 @@ func defaultLocalIP() string {
 func (m *Manager) syncPublic(ctx context.Context) {
 	want := map[string]int{}
 	names := map[string]string{}
+	udp := map[string]int{}
 	for _, in := range m.all() {
 		cfg := in.Config()
 		if cfg.Public {
 			want[cfg.ID] = cfg.Port
 			names[cfg.ID] = cfg.Name
+			if cfg.Crossplay && cfg.BedrockPort > 0 {
+				udp[cfg.ID+udpSuffix] = cfg.BedrockPort
+			}
 		}
 	}
 	p := m.public
@@ -132,12 +139,18 @@ func (m *Manager) syncPublic(ctx context.Context) {
 	defer cancel()
 	gw, gwErr := upnp.Discover(dctx, 3*time.Second)
 	for id, port := range mapped {
-		if want[id] == port {
+		proto := "TCP"
+		if strings.HasSuffix(id, udpSuffix) {
+			proto = "UDP"
+			if udp[id] == port {
+				continue
+			}
+		} else if want[id] == port {
 			continue
 		}
 		if gw != nil {
-			if err := gw.DeletePortMapping(dctx, port, "TCP"); err != nil {
-				log.Printf("upnp: could not close port %d: %v", port, err)
+			if err := gw.DeletePortMapping(dctx, port, proto); err != nil {
+				log.Printf("upnp: could not close %s port %d: %v", proto, port, err)
 			}
 		}
 		delete(mapped, id)
@@ -201,11 +214,39 @@ func (m *Manager) syncPublic(ctx context.Context) {
 		}
 		status[id] = st
 	}
+	for key, port := range udp {
+		id := strings.TrimSuffix(key, udpSuffix)
+		st, ok := status[id]
+		if !ok {
+			continue
+		}
+		st.Bedrock = port
+		if gw != nil && st.State == "open" {
+			desc := "BlockHost " + names[id] + " Bedrock"
+			err := gw.AddPortMapping(dctx, port, "UDP", desc, publicLease)
+			var f *upnp.Fault
+			if errors.As(err, &f) && f.Code == 725 {
+				err = gw.AddPortMapping(dctx, port, "UDP", desc, 0)
+			}
+			if err == nil {
+				st.BedrockOK = true
+				mapped[key] = port
+			} else {
+				delete(mapped, key)
+				if ex, lerr := gw.PortMapping(dctx, port, "UDP"); lerr == nil && ex.Client == gw.LocalIP && ex.Enabled {
+					st.BedrockOK = true
+				}
+			}
+		}
+		status[id] = st
+	}
 	p.mu.Lock()
 	p.mapped = mapped
 	p.status = status
 	p.mu.Unlock()
 }
+
+const udpSuffix = "#udp"
 
 func (m *Manager) Public(id string) (PublicStatus, error) {
 	in, err := m.get(id)

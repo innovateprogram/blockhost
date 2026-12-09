@@ -18,6 +18,7 @@ pub enum JobFor {
     Extract,
     Update,
     BhUpdate,
+    Crossplay,
 }
 
 const TEXT_EXT: &[&str] = &[
@@ -85,6 +86,13 @@ impl crate::app::Ctl {
                             b.set_job_status(status.into());
                             b.set_job_log(text.into());
                         }
+                        JobFor::Crossplay => {
+                            let b = ui.global::<SrvSet>();
+                            b.set_cross_has_job(true);
+                            b.set_cross_job_title(t.into());
+                            b.set_cross_job_status(status.into());
+                            b.set_cross_job_log(text.into());
+                        }
                         JobFor::Extract => {
                             let b = ui.global::<Files>();
                             b.set_job_title(t.into());
@@ -109,6 +117,7 @@ impl crate::app::Ctl {
                     if j.status != "running" {
                         match target {
                             JobFor::Backups => c.backups_reload(),
+                            JobFor::Crossplay => c.load_crossplay(),
                             JobFor::Extract => {
                                 let p = c.st.lock().unwrap().files_path.clone();
                                 c.files_load(p);
@@ -936,15 +945,24 @@ impl crate::app::Ctl {
             g.set_pub_busy(false);
             g.set_pub_state(SharedString::new());
             g.set_pub_error(SharedString::new());
+            g.set_cross_loaded(false);
+            g.set_cross_enabled(false);
+            g.set_cross_error(SharedString::new());
+            g.set_cross_has_job(false);
         });
         self.load_public();
+        self.load_crossplay();
         let Some(client) = self.client() else { return };
         let base = self.sv_path();
         let c = self.clone();
         self.page_spawn(async move {
             if let Ok(jobs) = client.get::<Vec<Job>>(&format!("{base}/jobs")).await {
-                if let Some(j) = jobs.into_iter().find(|j| j.kind == "pregen" && j.status == "running") {
-                    c.poll_job(j.id, j.title, JobFor::Pregen);
+                for j in jobs.into_iter().filter(|j| j.status == "running") {
+                    match j.kind.as_str() {
+                        "pregen" => c.poll_job(j.id, j.title, JobFor::Pregen),
+                        "crossplay" => c.poll_job(j.id, j.title, JobFor::Crossplay),
+                        _ => {}
+                    }
                 }
             }
         });
@@ -979,6 +997,7 @@ impl crate::app::Ctl {
         self.ui(move |ui| {
             let g = ui.global::<SrvSet>();
             let host = if p.hostname.is_empty() { p.external_ip.clone() } else { p.hostname.clone() };
+            let host_only = if p.shared { String::new() } else { host.clone() };
             let address = if host.is_empty() {
                 "Port open".to_string()
             } else if p.port == 25565 {
@@ -994,6 +1013,10 @@ impl crate::app::Ctl {
             g.set_pub_external(p.external_ip.clone().into());
             g.set_pub_shared(p.shared);
             g.set_pub_note(p.error.clone().into());
+            g.set_pub_bedrock_ok(p.bedrock_ok);
+            g.set_pub_local(local.clone().into());
+            let shown = if p.state == "open" && !host_only.is_empty() { host_only.clone() } else if p.local_ip.is_empty() { "this server".to_string() } else { p.local_ip.clone() };
+            g.set_cross_address(shown.into());
             g.set_pub_manual(format!("To do it by hand, open your router's settings and forward TCP port {} to {}.", p.port, local).into());
         });
     }
@@ -1272,6 +1295,50 @@ impl crate::app::Ctl {
                     Err(e) => g.set_list_error(e.msg.into()),
                 }
             });
+        });
+    }
+
+    pub fn load_crossplay(self: &C) {
+        let Some(client) = self.client() else { return };
+        let base = self.sv_path();
+        let c = self.clone();
+        self.page_spawn(async move {
+            match client.get::<CrossplayStatus>(&format!("{base}/crossplay")).await {
+                Ok(x) => c.ui(move |ui| {
+                    let g = ui.global::<SrvSet>();
+                    g.set_cross_loaded(true);
+                    g.set_cross_available(x.available);
+                    g.set_cross_enabled(x.enabled);
+                    g.set_cross_port(x.port as i32);
+                    g.set_cross_reason(x.reason.into());
+                    g.set_cross_restart(x.needs_restart);
+                }),
+                Err(e) => {
+                    let m = e.msg;
+                    c.ui(move |ui| ui.global::<SrvSet>().set_cross_error(m.into()));
+                }
+            }
+        });
+    }
+
+    pub fn set_crossplay(self: &C, on: bool) {
+        self.activity();
+        let Some(client) = self.client() else { return };
+        let base = self.sv_path();
+        let c = self.clone();
+        self.ui(|ui| ui.global::<SrvSet>().set_cross_error(SharedString::new()));
+        self.spawn(async move {
+            match client.put::<Job, _>(&format!("{base}/crossplay"), &json!({"enabled": on})).await {
+                Ok(j) => c.poll_job(j.id, j.title, JobFor::Crossplay),
+                Err(e) => {
+                    let m = e.msg;
+                    c.ui(move |ui| {
+                        let g = ui.global::<SrvSet>();
+                        g.set_cross_error(m.into());
+                        g.set_cross_enabled(!on);
+                    });
+                }
+            }
         });
     }
 

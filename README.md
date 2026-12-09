@@ -191,6 +191,7 @@ Everything except `/api/discover`, `/api/auth/state`, `/api/auth/login`, `/api/a
 | GET | `/api/terminal` | WebSocket PTY: binary frames, `{"t":"resize","cols","rows"}` |
 | GET | `/api/system/settings`, `/api/system/timezones` | system info |
 | PUT | `/api/system/{hostname,timezone,ssh,samba,display}` | system settings (root only); display is `{mode: "screen" or "headless"}`, ssh is `{enabled, port}` |
+| GET / PUT | `/api/servers/{id}/crossplay` | Bedrock crossplay status / `{enabled}` → job; installs Geyser + Floodgate (Paper, or Fabric with Fabric API), picks a free UDP port from 19132 and opens it with UPnP when Internet access is on |
 | GET / PUT | `/api/system/ddns` | dynamic DNS `{status, providers}` / `{provider, domain, username, token, zone, url}` (token kept when empty; provider `""` turns it off). Providers: duckdns, noip, dynu, freedns, cloudflare, namecheap, dyndns2, custom, sslip, nipio |
 | POST | `/api/system/ddns/update` | update the name now |
 | GET / POST | `/api/tasks` | scheduled tasks / create `{name, enabled, keepGoing, schedule: {kind: daily, time, days} or {kind: interval, every} or {kind: manual}, steps: [{kind: command, server, command} / {kind: shell, command} / {kind: wait, seconds} / {kind: start, stop, restart or backup, server}]}` |

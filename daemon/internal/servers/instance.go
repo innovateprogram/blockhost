@@ -35,13 +35,14 @@ const (
 )
 
 type Instance struct {
-	mu        sync.Mutex
-	cfg       store.Server
-	dir       string
-	state     State
-	lastError string
-	console   *Console
-	gen       int
+	crossplayPending bool
+	mu               sync.Mutex
+	cfg              store.Server
+	dir              string
+	state            State
+	lastError        string
+	console          *Console
+	gen              int
 
 	m        *Manager
 	link     *link
@@ -89,6 +90,8 @@ type View struct {
 	Task        string     `json:"task,omitempty"`
 	CreatedAt   time.Time  `json:"createdAt"`
 	Public      bool       `json:"public"`
+	Crossplay   bool       `json:"crossplay"`
+	BedrockPort int        `json:"bedrockPort,omitempty"`
 }
 
 func newInstance(m *Manager, cfg store.Server, dir string) *Instance {
@@ -123,6 +126,8 @@ func (in *Instance) View() View {
 		Task:        in.task,
 		CreatedAt:   in.cfg.CreatedAt,
 		Public:      in.cfg.Public,
+		Crossplay:   in.cfg.Crossplay,
+		BedrockPort: in.cfg.BedrockPort,
 	}
 	if in.link != nil {
 		t := in.startedAt
@@ -188,6 +193,7 @@ func (m *Manager) launch(in *Instance, gen int) {
 		in.mu.Unlock()
 		return
 	}
+	m.prepareCrossplay(in)
 	if err := in.checkWorld(); err != nil {
 		fail(err)
 		in.mu.Unlock()

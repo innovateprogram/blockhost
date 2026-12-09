@@ -26,7 +26,9 @@ type Server struct {
 	BackupIntervalHours int  `json:"backupIntervalHours"`
 	BackupKeep          int  `json:"backupKeep"`
 
-	Public bool `json:"public"`
+	Public      bool `json:"public"`
+	Crossplay   bool `json:"crossplay"`
+	BedrockPort int  `json:"bedrockPort,omitempty"`
 }
 
 type HostSample struct {

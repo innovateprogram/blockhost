@@ -202,6 +202,30 @@ func (a *API) pregen(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, j.View(0))
 }
 
+func (a *API) getCrossplay(w http.ResponseWriter, r *http.Request) {
+	st, err := a.Servers.Crossplay(r.PathValue("id"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+func (a *API) setCrossplay(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Enabled bool `json:"enabled"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	j, err := a.Servers.StartCrossplay(r.PathValue("id"), req.Enabled)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, j.View(0))
+}
+
 func (a *API) cancelPregen(w http.ResponseWriter, r *http.Request) {
 	if err := a.Servers.CancelPregen(r.PathValue("id")); err != nil {
 		writeErr(w, err)

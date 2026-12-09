@@ -36,6 +36,9 @@ pub struct PublicStatus {
     #[serde(rename = "externalIP")]
     pub external_ip: String,
     pub hostname: String,
+    pub bedrock: i64,
+    #[serde(rename = "bedrockOK")]
+    pub bedrock_ok: bool,
     pub shared: bool,
     pub error: String,
 }
@@ -105,6 +108,17 @@ pub struct AuthState {
     pub hostname: String,
     pub timezone: String,
     pub version: String,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CrossplayStatus {
+    pub available: bool,
+    pub enabled: bool,
+    pub installed: bool,
+    pub port: i64,
+    pub reason: String,
+    pub needs_restart: bool,
 }
 
 #[derive(Deserialize, Clone, Debug, Default)]
