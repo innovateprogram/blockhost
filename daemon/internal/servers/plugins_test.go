@@ -78,6 +78,9 @@ func fakeModrinth(t *testing.T) (*httptest.Server, map[string][]byte) {
 	}))
 	old := ModrinthAPI
 	ModrinthAPI = srv.URL
+	mrCacheMu.Lock()
+	mrCache = map[string]mrInfo{}
+	mrCacheMu.Unlock()
 	t.Cleanup(func() { ModrinthAPI = old; srv.Close() })
 	return srv, files
 }
@@ -124,7 +127,7 @@ func TestIdentifyAndUpdate(t *testing.T) {
 	if main.Title != "Main Plugin" || main.Version != "1.0" || main.Latest != "2.0" {
 		t.Fatalf("%+v", main)
 	}
-	have := installedProjects(context.Background(), dir)
+	have := installedProjects(context.Background(), dir, []string{"paper"}, "1.21.4")
 	if have["P-main"] != "old-1.0.jar" {
 		t.Fatalf("%v", have)
 	}

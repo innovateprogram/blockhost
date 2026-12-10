@@ -273,6 +273,7 @@ fn wire(ui: &AppWindow, c: &C) {
     }
 
     ui.global::<Util>().on_find_prefix(|list, prefix, from| Ctl::find_prefix(list, &prefix, from));
+    ui.global::<Util>().on_search(|list, query| Ctl::search(list, &query));
 
     let sh = ui.global::<Shell>();
     sh.on_navigate(cb!(c; p => c.navigate(&p)));

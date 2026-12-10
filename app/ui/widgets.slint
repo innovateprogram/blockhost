@@ -2,6 +2,7 @@ import { Theme, FieldLabel, H3, Key } from "theme.slint";
 
 export global Util {
     pure callback find-prefix([string], string, int) -> int;
+    pure callback search([string], string) -> [int];
 }
 
 export component FocusRing inherits Rectangle {
@@ -941,4 +942,81 @@ export component ModalFooter inherits VerticalLayout {
 export component Divider inherits Rectangle {
     height: 1px;
     background: Theme.border;
+}
+
+component SearchRow inherits Rectangle {
+    in property <string> text;
+    in property <bool> current;
+    callback pick();
+    height: 34px;
+    background: rta.has-hover ? Theme.surface-2 : transparent;
+    Text {
+        x: 12px;
+        width: parent.width - 24px;
+        text: root.text;
+        color: root.current ? Theme.accent : Theme.text;
+        font-size: 14px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    rta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.pick();
+        }
+    }
+}
+
+export component SearchSelect inherits VerticalLayout {
+    in property <[string]> options;
+    in-out property <int> current-index;
+    in property <bool> enabled: true;
+    in property <string> hint: "Type to search";
+    callback selected(int);
+    property <string> query;
+    property <[int]> matches: Util.search(root.options, root.query);
+    spacing: 4px;
+    horizontal-stretch: 1;
+    function pick(i: int) {
+        root.current-index = i;
+        root.query = "";
+        field.text = "";
+        root.selected(i);
+    }
+    field := TextField {
+        enabled: root.enabled;
+        placeholder: (root.current-index >= 0 && root.current-index < root.options.length ? root.options[root.current-index] + "  ·  " : "") + root.hint;
+        edited(t) => {
+            root.query = t;
+        }
+        accepted => {
+            if root.matches.length > 0 {
+                root.pick(root.matches[0]);
+            }
+        }
+    }
+    if root.query != "": Rectangle {
+        border-width: 2px;
+        border-color: Theme.border-strong;
+        background: Theme.bg;
+        height: root.matches.length == 0 ? 38px : min(root.matches.length, 8) * 34px + 4px;
+        if root.matches.length == 0: Text {
+            text: "No match";
+            color: Theme.muted;
+            font-size: 13px;
+        }
+        VerticalLayout {
+            x: 2px;
+            y: 2px;
+            width: parent.width - 4px;
+            height: parent.height - 4px;
+            for i in root.matches: SearchRow {
+                text: root.options[i];
+                current: i == root.current-index;
+                pick => {
+                    root.pick(i);
+                }
+            }
+        }
+    }
 }

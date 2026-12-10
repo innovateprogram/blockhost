@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TzPicker from "../lib/components/TzPicker.svelte";
   import { onMount } from "svelte";
   import { api } from "../lib/api";
   import { app, enter } from "../lib/state.svelte";
@@ -85,9 +86,7 @@
         </label>
         <label class="field">
           <span>Timezone</span>
-          <select bind:value={timezone}>
-            {#each timezones.length ? timezones : [timezone] as tz}<option value={tz}>{tz}</option>{/each}
-          </select>
+          <TzPicker list={timezones} bind:value={timezone} />
         </label>
         <label class="field">
           <span>Admin password</span>

@@ -1218,6 +1218,36 @@ impl Ctl {
         });
     }
 
+    pub fn search(list: ModelRc<SharedString>, query: &str) -> ModelRc<i32> {
+        let norm = |s: &str| s.to_lowercase().replace(['_', '-', '/'], " ");
+        let q = norm(query.trim());
+        let words: Vec<&str> = q.split_whitespace().collect();
+        if words.is_empty() {
+            return ModelRc::new(VecModel::from(Vec::<i32>::new()));
+        }
+        let mut hits: Vec<(u8, usize, i32)> = Vec::new();
+        for i in 0..list.row_count() {
+            let Some(item) = list.row_data(i) else { continue };
+            let full = norm(&item);
+            if !words.iter().all(|w| full.contains(w)) {
+                continue;
+            }
+            let last = norm(item.rsplit('/').next().unwrap_or(&item));
+            let rank = if last == q {
+                0
+            } else if last.starts_with(&q) {
+                1
+            } else if full.split_whitespace().any(|part| part.starts_with(words[0])) {
+                2
+            } else {
+                3
+            };
+            hits.push((rank, item.len(), i as i32));
+        }
+        hits.sort();
+        ModelRc::new(VecModel::from(hits.into_iter().take(8).map(|h| h.2).collect::<Vec<i32>>()))
+    }
+
     pub fn find_prefix(list: ModelRc<SharedString>, prefix: &str, from: i32) -> i32 {
         let n = list.row_count();
         if n == 0 || prefix.is_empty() {

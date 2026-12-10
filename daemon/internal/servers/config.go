@@ -267,9 +267,10 @@ func (m *Manager) Update(id string, req UpdateRequest) (View, error) {
 }
 
 type Player struct {
-	UUID  string `json:"uuid"`
-	Name  string `json:"name"`
-	Level int    `json:"level,omitempty"`
+	UUID   string `json:"uuid"`
+	Bypass bool   `json:"bypassesPlayerLimit,omitempty"`
+	Name   string `json:"name"`
+	Level  int    `json:"level,omitempty"`
 }
 
 var listFiles = map[string]string{"whitelist": "whitelist.json", "ops": "ops.json"}
@@ -344,13 +345,39 @@ func lookupUUID(ctx context.Context, name string) (string, string, error) {
 	return id, p.Name, nil
 }
 
+func (in *Instance) onlineMode() bool {
+	return !strings.EqualFold(strings.TrimSpace(in.property("online-mode", "true")), "false")
+}
+
+func (in *Instance) writeList(list string, players []Player) error {
+	raw := make([]map[string]any, 0, len(players))
+	for _, p := range players {
+		e := map[string]any{"uuid": p.UUID, "name": p.Name}
+		if list == "ops" {
+			lvl := p.Level
+			if lvl == 0 {
+				lvl = 4
+			}
+			e["level"] = lvl
+			e["bypassesPlayerLimit"] = p.Bypass
+		}
+		raw = append(raw, e)
+	}
+	b, _ := json.MarshalIndent(raw, "", "  ")
+	path := filepath.Join(in.dir, listFiles[list])
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
 func (m *Manager) PlayerListChange(ctx context.Context, id, list, name string, add bool) ([]Player, error) {
 	in, err := m.get(id)
 	if err != nil {
 		return nil, err
 	}
-	file, ok := listFiles[list]
-	if !ok {
+	if _, ok := listFiles[list]; !ok {
 		return nil, ErrNotFound
 	}
 	if !playerNameRe.MatchString(name) {
@@ -359,7 +386,8 @@ func (m *Manager) PlayerListChange(ctx context.Context, id, list, name string, a
 	in.mu.Lock()
 	live := in.live()
 	in.mu.Unlock()
-	if live {
+	online := in.onlineMode()
+	if live && online {
 		var cmd string
 		switch {
 		case list == "whitelist" && add:
@@ -388,47 +416,86 @@ func (m *Manager) PlayerListChange(ctx context.Context, id, list, name string, a
 		}
 	}
 	if add {
-		if idx >= 0 {
+		if idx >= 0 && (online || players[idx].UUID == offlineUUID(players[idx].Name)) {
 			return players, nil
 		}
 		var uuid, real string
-		if in.property("online-mode", "true") == "false" {
-			uuid, real = offlineUUID(name), name
-		} else {
+		if online {
 			uuid, real, err = lookupUUID(ctx, name)
 			if err != nil {
 				return nil, err
 			}
+		} else {
+			uuid, real = offlineUUID(name), name
 		}
 		p := Player{UUID: uuid, Name: real}
 		if list == "ops" {
 			p.Level = 4
 		}
-		players = append(players, p)
+		if idx >= 0 {
+			p.Level, p.Bypass = players[idx].Level, players[idx].Bypass
+			players[idx] = p
+		} else {
+			players = append(players, p)
+		}
 	} else {
 		if idx < 0 {
 			return players, nil
 		}
 		players = append(players[:idx], players[idx+1:]...)
 	}
-	raw := make([]map[string]any, 0, len(players))
-	for _, p := range players {
-		e := map[string]any{"uuid": p.UUID, "name": p.Name}
-		if list == "ops" {
-			lvl := p.Level
-			if lvl == 0 {
-				lvl = 4
-			}
-			e["level"] = lvl
-			e["bypassesPlayerLimit"] = false
-		}
-		raw = append(raw, e)
-	}
-	b, _ := json.MarshalIndent(raw, "", "  ")
-	if err := os.WriteFile(filepath.Join(in.dir, file), b, 0o644); err != nil {
+	if err := in.writeList(list, players); err != nil {
 		return nil, err
 	}
+	if live {
+		if list == "whitelist" {
+			in.command("whitelist reload")
+		} else {
+			in.logf("Operator list changed. On an offline-mode server this applies after a restart.")
+		}
+	}
 	return in.readList(list)
+}
+
+func (in *Instance) fixPlayerUUIDs(ctx context.Context) {
+	online := in.onlineMode()
+	for list := range listFiles {
+		players, err := in.readList(list)
+		if err != nil || len(players) == 0 {
+			continue
+		}
+		changed := 0
+		for i, p := range players {
+			if !playerNameRe.MatchString(p.Name) {
+				continue
+			}
+			off := offlineUUID(p.Name)
+			if !online && !strings.EqualFold(p.UUID, off) {
+				players[i].UUID = off
+				changed++
+			} else if online && strings.EqualFold(p.UUID, off) {
+				lctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+				id, real, err := lookupUUID(lctx, p.Name)
+				cancel()
+				if err == nil {
+					players[i].UUID, players[i].Name = id, real
+					changed++
+				}
+			}
+		}
+		if changed == 0 {
+			continue
+		}
+		if err := in.writeList(list, players); err != nil {
+			in.logf("Could not update %s: %s", listFiles[list], err)
+			continue
+		}
+		mode := "offline"
+		if online {
+			mode = "online"
+		}
+		in.logf("Changed %d %s entries to %s-mode player IDs.", changed, list, mode)
+	}
 }
 
 var errWorld = errors.New("World folder is missing or not a folder")

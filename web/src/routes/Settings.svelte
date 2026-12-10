@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { bytes } from "../lib/format";
+  import TzPicker from "../lib/components/TzPicker.svelte";
   import { api, type SystemSettings, type DDNSView, type OffsiteView, type TailscaleStatus, type Token, type UpdateStatus, type WifiNetwork, type WifiStatus } from "../lib/api";
   import { logout } from "../lib/state.svelte";
   import Toggle from "../lib/components/Toggle.svelte";
@@ -336,9 +337,7 @@
       <label class="field">
         <span>Timezone</span>
         <div class="inline">
-          <select bind:value={timezone} disabled={readOnly}>
-            {#each timezones.length ? timezones : [timezone] as tz}<option value={tz}>{tz}</option>{/each}
-          </select>
+          <TzPicker list={timezones} bind:value={timezone} disabled={readOnly} />
           <button class="btn" disabled={readOnly || !sys || timezone === sys.timezone} onclick={() => run("tz", () => api.setTimezone(timezone), "Timezone changed.")}>Save</button>
         </div>
       </label>

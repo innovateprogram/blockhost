@@ -1,5 +1,5 @@
 import { Theme, H1, H2, Key, Small, FieldLabel } from "theme.slint";
-import { Button, Panel, ErrorBox, WarnBox, OkText, Toggle, Field, Select, TextField, ChoiceSeg } from "widgets.slint";
+import { Button, Panel, ErrorBox, WarnBox, OkText, Toggle, Field, Select, SearchSelect, TextField, ChoiceSeg } from "widgets.slint";
 import { JobLog } from "views.slint";
 import { Section } from "backups.slint";
 import { WifiList } from "auth.slint";
@@ -82,10 +82,11 @@ component SystemSection inherits Section {
     Field {
         label: "Timezone";
         SaveRow {
-            Select {
+            SearchSelect {
                 options: Sys.timezones;
                 current-index <=> Sys.tz-index;
                 enabled: !Sys.read-only;
+                hint: "type a city or region to change";
             }
             Button {
                 text: "Save";

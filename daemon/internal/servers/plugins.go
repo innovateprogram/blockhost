@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"blockhost/daemon/internal/jobs"
@@ -202,20 +203,105 @@ func (m *Manager) Plugins(ctx context.Context, id string) (PluginList, error) {
 		return list, nil
 	}
 	dir := filepath.Join(in.dir, k.Dir)
-	list.Items = scanJars(dir)
-	if len(list.Items) == 0 {
+	if items := scanJars(dir); len(items) > 0 {
+		list.Items = items
+	} else {
 		return list, nil
 	}
 	if err := identify(ctx, dir, list.Items, k.Loaders, mc); err != nil {
 		list.LookupError = err.Error()
 	}
-	if list.Items == nil {
-		list.Items = []Plugin{}
-	}
 	return list, nil
 }
 
-func identify(ctx context.Context, dir string, items []Plugin, loaders []string, mc string) error {
+type mrInfo struct {
+	found     bool
+	projectID string
+	versionID string
+	version   string
+	title     string
+	slug      string
+	icon      string
+	latest    string
+	at        time.Time
+}
+
+var (
+	mrCacheMu sync.Mutex
+	mrCache   = map[string]mrInfo{}
+)
+
+const mrCacheTTL = 15 * time.Minute
+
+func lookupHashes(ctx context.Context, hashes []string, loaders []string, mc string) (map[string]mrInfo, error) {
+	key := strings.Join(loaders, ",") + "|" + mc + "|"
+	out := map[string]mrInfo{}
+	var missing []string
+	mrCacheMu.Lock()
+	for _, h := range hashes {
+		if c, ok := mrCache[key+h]; ok && time.Since(c.at) < mrCacheTTL {
+			out[h] = c
+		} else {
+			missing = append(missing, h)
+		}
+	}
+	mrCacheMu.Unlock()
+	if len(missing) == 0 {
+		return out, nil
+	}
+	var found map[string]mrVersion
+	if err := mrDo(ctx, http.MethodPost, "/version_files", map[string]any{"hashes": missing, "algorithm": "sha1"}, &found); err != nil {
+		return out, err
+	}
+	fresh := map[string]mrInfo{}
+	var ids []string
+	for _, h := range missing {
+		v, ok := found[h]
+		if !ok {
+			fresh[h] = mrInfo{}
+			continue
+		}
+		fresh[h] = mrInfo{found: true, projectID: v.ProjectID, versionID: v.ID, version: v.VersionNumber}
+		ids = append(ids, v.ProjectID)
+	}
+	if len(ids) > 0 {
+		var projects []mrProject
+		if mrDo(ctx, http.MethodGet, "/projects?ids="+url.QueryEscape(quoteList(ids)), nil, &projects) == nil {
+			pm := map[string]mrProject{}
+			for _, p := range projects {
+				pm[p.ID] = p
+			}
+			for h, i := range fresh {
+				if p, ok := pm[i.projectID]; ok {
+					i.title, i.slug, i.icon = p.Title, p.Slug, p.Icon
+					fresh[h] = i
+				}
+			}
+		}
+		var updates map[string]mrVersion
+		body := map[string]any{"hashes": missing, "algorithm": "sha1", "loaders": loaders, "game_versions": []string{mc}}
+		if mrDo(ctx, http.MethodPost, "/version_files/update", body, &updates) == nil {
+			for h, v := range updates {
+				i, ok := fresh[h]
+				if ok && i.found && v.ID != i.versionID && v.VersionNumber != i.version {
+					i.latest = v.VersionNumber
+					fresh[h] = i
+				}
+			}
+		}
+	}
+	now := time.Now()
+	mrCacheMu.Lock()
+	for h, i := range fresh {
+		i.at = now
+		mrCache[key+h] = i
+		out[h] = i
+	}
+	mrCacheMu.Unlock()
+	return out, nil
+}
+
+func hashJars(dir string, items []Plugin) ([]string, map[string]int) {
 	hashes := make([]string, 0, len(items))
 	byHash := map[string]int{}
 	for i, p := range items {
@@ -226,51 +312,22 @@ func identify(ctx context.Context, dir string, items []Plugin, loaders []string,
 		hashes = append(hashes, h)
 		byHash[h] = i
 	}
-	var found map[string]mrVersion
-	if err := mrDo(ctx, http.MethodPost, "/version_files", map[string]any{"hashes": hashes, "algorithm": "sha1"}, &found); err != nil {
-		return err
-	}
-	var ids []string
-	for h, v := range found {
-		i, ok := byHash[h]
-		if !ok {
+	return hashes, byHash
+}
+
+func identify(ctx context.Context, dir string, items []Plugin, loaders []string, mc string) error {
+	hashes, byHash := hashJars(dir, items)
+	info, err := lookupHashes(ctx, hashes, loaders, mc)
+	for h, i := range info {
+		n, ok := byHash[h]
+		if !ok || !i.found {
 			continue
 		}
-		items[i].ProjectID = v.ProjectID
-		items[i].Version = v.VersionNumber
-		items[i].Managed = true
-		ids = append(ids, v.ProjectID)
+		p := &items[n]
+		p.ProjectID, p.Version, p.Managed = i.projectID, i.version, true
+		p.Title, p.Slug, p.Icon, p.Latest = i.title, i.slug, i.icon, i.latest
 	}
-	if len(ids) == 0 {
-		return nil
-	}
-	var projects []mrProject
-	if err := mrDo(ctx, http.MethodGet, "/projects?ids="+url.QueryEscape(quoteList(ids)), nil, &projects); err == nil {
-		pm := map[string]mrProject{}
-		for _, p := range projects {
-			pm[p.ID] = p
-		}
-		for i := range items {
-			if p, ok := pm[items[i].ProjectID]; ok {
-				items[i].Title, items[i].Slug, items[i].Icon = p.Title, p.Slug, p.Icon
-			}
-		}
-	}
-	var updates map[string]mrVersion
-	body := map[string]any{"hashes": hashes, "algorithm": "sha1", "loaders": loaders, "game_versions": []string{mc}}
-	if err := mrDo(ctx, http.MethodPost, "/version_files/update", body, &updates); err != nil {
-		return nil
-	}
-	for h, v := range updates {
-		i, ok := byHash[h]
-		if !ok || !items[i].Managed {
-			continue
-		}
-		if v.VersionNumber != items[i].Version && found[h].ID != v.ID {
-			items[i].Latest = v.VersionNumber
-		}
-	}
-	return nil
+	return err
 }
 
 func (m *Manager) SearchPlugins(ctx context.Context, id, query string, offset int) (PluginSearch, error) {
@@ -302,33 +359,22 @@ func (m *Manager) SearchPlugins(ctx context.Context, id, query string, offset in
 	if res.Hits == nil {
 		res.Hits = []PluginHit{}
 	}
-	installed := installedProjects(ctx, filepath.Join(in.dir, k.Dir))
+	installed := installedProjects(ctx, filepath.Join(in.dir, k.Dir), k.Loaders, mc)
 	for i := range res.Hits {
 		res.Hits[i].Installed = installed[res.Hits[i].ProjectID] != ""
 	}
 	return res, nil
 }
 
-func installedProjects(ctx context.Context, dir string) map[string]string {
+func installedProjects(ctx context.Context, dir string, loaders []string, mc string) map[string]string {
 	out := map[string]string{}
 	items := scanJars(dir)
-	if len(items) == 0 {
-		return out
-	}
-	hashes := map[string]string{}
-	var list []string
-	for _, p := range items {
-		if h, err := fileSHA1(filepath.Join(dir, p.File)); err == nil {
-			hashes[h] = p.File
-			list = append(list, h)
+	hashes, byHash := hashJars(dir, items)
+	info, _ := lookupHashes(ctx, hashes, loaders, mc)
+	for h, i := range info {
+		if n, ok := byHash[h]; ok && i.found {
+			out[i.projectID] = items[n].File
 		}
-	}
-	var found map[string]mrVersion
-	if mrDo(ctx, http.MethodPost, "/version_files", map[string]any{"hashes": list, "algorithm": "sha1"}, &found) != nil {
-		return out
-	}
-	for h, v := range found {
-		out[v.ProjectID] = hashes[h]
 	}
 	return out
 }
@@ -370,7 +416,7 @@ func (m *Manager) InstallPlugin(id, project string) (*jobs.Job, error) {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
-		have := installedProjects(ctx, dir)
+		have := installedProjects(ctx, dir, k.Loaders, mc)
 		return installProject(ctx, dir, project, k, mc, have, 0, log)
 	})
 }

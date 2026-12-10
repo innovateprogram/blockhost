@@ -1,5 +1,5 @@
 import { Theme, H1, H2, Body, Small, FieldLabel } from "theme.slint";
-import { Button, TextField, Field, Select, Brand, Panel, ErrorBox, WarnBox, OkText, Scroller, Checkbox, LinkText } from "widgets.slint";
+import { Button, TextField, Field, Select, SearchSelect, Brand, Panel, ErrorBox, WarnBox, OkText, Scroller, Checkbox, LinkText } from "widgets.slint";
 import { Auth, Connect, Wifi, Shell, WifiItem, HostEntry } from "state.slint";
 
 component Card inherits Panel {
@@ -99,9 +99,10 @@ export component AuthScreen inherits Centered {
                 }
                 Field {
                     label: "Timezone";
-                    Select {
+                    SearchSelect {
                         options: Auth.timezones;
                         current-index <=> Auth.tz-index;
+                        hint: "type a city or region to change";
                     }
                 }
                 Field {

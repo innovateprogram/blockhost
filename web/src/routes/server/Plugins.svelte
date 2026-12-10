@@ -20,12 +20,13 @@
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const word = $derived(list?.kind === "mod" ? "mod" : "plugin");
-  const updates = $derived(list?.items.filter((p) => p.latest && p.enabled) ?? []);
+  const updates = $derived((list?.items ?? []).filter((p) => p.latest && p.enabled) ?? []);
 
   async function load() {
     loading = true;
     try {
-      list = await api.plugins(serverId);
+      const l = await api.plugins(serverId);
+      list = { ...l, items: l.items ?? [] };
       error = "";
     } catch (e) {
       error = (e as Error).message;
@@ -96,6 +97,7 @@
     const file = confirmRemove!;
     confirmRemove = null;
     error = "";
+    if (list) list = { ...list, items: list.items.filter((p) => p.file !== file) };
     try {
       await api.removePlugin(serverId, file);
     } catch (e) {

@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use slint::{ComponentHandle, SharedString};
+use slint::{ComponentHandle, Model, SharedString};
 
 use crate::api::enc;
 use crate::app::{C, model};
@@ -28,7 +28,7 @@ pub struct PluginList {
     pub kind: String,
     pub dir: String,
     pub reason: String,
-    pub items: Vec<Plugin>,
+    pub items: Option<Vec<Plugin>>,
     pub lookup_error: String,
     pub minecraft: String,
 }
@@ -108,11 +108,11 @@ impl Ctl {
         let c = self.clone();
         self.page_spawn(async move {
             match client.get::<PluginList>(&format!("{base}/plugins")).await {
-                Ok(l) => {
+                Ok(mut l) => {
+                    let list = l.items.take().unwrap_or_default();
                     let available = l.available;
-                    let updates = l.items.iter().filter(|p| p.enabled && !p.latest.is_empty()).count() as i32;
-                    let items: Vec<PluginItem> = l
-                        .items
+                    let updates = list.iter().filter(|p| p.enabled && !p.latest.is_empty()).count() as i32;
+                    let items: Vec<PluginItem> = list
                         .iter()
                         .map(|p| {
                             let mut detail = String::new();
@@ -280,6 +280,10 @@ impl Ctl {
         if file.is_empty() {
             return;
         }
+        let left: Vec<PluginItem> = g.get_items().iter().filter(|p| p.file.as_str() != file).collect();
+        let updates = left.iter().filter(|p| !p.latest.is_empty()).count() as i32;
+        g.set_items(model(left));
+        g.set_update_count(updates);
         let Some(client) = self.client() else { return };
         let base = self.sv_path();
         let c = self.clone();

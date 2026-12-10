@@ -172,6 +172,9 @@ func (m *Manager) launch(in *Instance, gen int) {
 	if err == nil {
 		bin, err = m.java.Ensure(m.ctx, major, func(s string) { in.logf("%s", s) })
 	}
+	if err == nil {
+		in.fixPlayerUUIDs(m.ctx)
+	}
 
 	in.mu.Lock()
 	if in.gen != gen || in.state != StateStarting || in.link != nil {
