@@ -6,7 +6,7 @@ CARGO ?= $(HOME)/.cargo/bin/cargo
 export CARGO_BUILD_JOBS ?= 2
 ISO := dist/blockhost-$(VERSION)-amd64.iso
 
-.PHONY: all web daemon app app-windows dev-daemon dev-web run clean iso iso-clean
+.PHONY: all web daemon app app-windows dev-daemon dev-web run clean iso iso-clean release
 
 all: web daemon
 
@@ -53,3 +53,7 @@ iso-clean:
 clean:
 	rm -rf bin
 	find daemon/web/dist -mindepth 1 ! -name .gitkeep -delete
+
+release:
+	@[ -n "$(V)" ] || { echo "usage: make release V=0.5.0"; exit 1; }
+	scripts/release.sh $(V)

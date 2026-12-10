@@ -71,7 +71,7 @@ gh run download --name blockhost-os-iso --dir dist
 gh run download --name BlockHost-windows-x64 --dir dist
 ```
 
-Pushing a tag `vX.Y.Z` (or `vX.Y.Z-beta.N` for a test version) also publishes a GitHub release with `blockhostd-linux-amd64`, `blockhost-ui-linux-amd64`, `BlockHost-Setup.exe`, the ISO and `SHA256SUMS`. The tag has to match the version in `Makefile`, `app/Cargo.toml` and `daemon/main.go`. BlockHost OS checks these releases every 6 hours and installs one from Settings > Updates after verifying it against `SHA256SUMS`; the Windows app checks too and offers its update in Settings > About.
+Pushing a tag `vX.Y.Z` (or `vX.Y.Z-beta.N` for a test version) also publishes a GitHub release with `blockhostd-linux-amd64`, `blockhost-ui-linux-amd64`, `BlockHost-Setup.exe`, the ISO and `SHA256SUMS`. The tag has to match the version in `Makefile`, `app/Cargo.toml` and `daemon/main.go`; `make release V=0.5.0` (or `scripts/release.sh 0.5.0`) sets all of them, commits, tags and pushes. BlockHost OS checks these releases every 6 hours and installs one from Settings > Updates after verifying it against `SHA256SUMS`; the Windows app checks too and offers its update in Settings > About.
 
 ## Building the ISO
 
