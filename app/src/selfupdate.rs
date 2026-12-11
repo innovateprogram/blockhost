@@ -59,8 +59,8 @@ fn client() -> Result<reqwest::Client, String> {
         .map_err(|e| e.to_string())
 }
 
-pub async fn check() -> Result<Option<AppRelease>, String> {
-    let beta = current().contains('-');
+pub async fn check(beta: bool) -> Result<Option<AppRelease>, String> {
+    let beta = beta || current().contains('-');
     let list: Vec<GhRelease> = client()?
         .get(API)
         .header("Accept", "application/vnd.github+json")

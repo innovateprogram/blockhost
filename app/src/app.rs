@@ -28,6 +28,8 @@ pub enum ConsoleMsg {
 #[derive(Default)]
 pub struct St {
     pub app_release: Option<crate::selfupdate::AppRelease>,
+    pub app_beta: bool,
+    pub app_checking: bool,
     pub tasks: Vec<Task>,
     pub task_logs: HashSet<String>,
     pub task_log_text: HashMap<String, String>,

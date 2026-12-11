@@ -1,6 +1,6 @@
 import { Theme, H1, H2, Body, Small, FieldLabel } from "theme.slint";
 import { Button, TextField, Field, Select, SearchSelect, Brand, Panel, ErrorBox, WarnBox, OkText, Scroller, Checkbox, LinkText } from "widgets.slint";
-import { Auth, Connect, Wifi, Shell, WifiItem, HostEntry } from "state.slint";
+import { Auth, Connect, Wifi, Shell, WifiItem, HostEntry, Upd } from "state.slint";
 
 component Card inherits Panel {
     in property <length> card-width: 440px;
@@ -458,6 +458,28 @@ export component ConnectScreen inherits Centered {
             }
             if Connect.error != "": ErrorBox {
                 text: Connect.error;
+            }
+            if Upd.app-supported && Upd.app-latest != "": HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: "BlockHost app " + Upd.app-latest + " is available.";
+                    font-size: 13px;
+                    color: Theme.muted;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    wrap: word-wrap;
+                }
+                Button {
+                    text: Upd.app-busy ? Upd.app-status : "Update app";
+                    small: true;
+                    enabled: !Upd.app-busy;
+                    clicked => {
+                        Upd.app-update();
+                    }
+                }
+            }
+            if Upd.app-error != "": ErrorBox {
+                text: Upd.app-error;
             }
         }
         if Connect.step == "pin": Card {

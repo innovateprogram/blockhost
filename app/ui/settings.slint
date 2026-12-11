@@ -702,6 +702,44 @@ component UpdatesSection inherits Section {
     if Upd.loaded && !Upd.can-apply: Small {
         text: "Updating BlockHost from here works on BlockHost OS.";
     }
+    if Upd.app-supported: VerticalLayout {
+        spacing: 2px;
+        Text {
+            text: "BlockHost app " + Upd.app-current;
+            font-weight: 700;
+            font-size: 14px;
+            color: Theme.text;
+        }
+        Text {
+            text: Upd.app-checking ? "Checking for app updates..." : Upd.app-latest != "" ? "Version " + Upd.app-latest + " of this app is available. It installs in a few seconds and reopens by itself." : Upd.app-checked ? "This app is up to date." : "Not checked yet.";
+            font-size: 13px;
+            color: Theme.muted;
+            wrap: word-wrap;
+        }
+    }
+    if Upd.app-supported: HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        if Upd.app-latest != "": Button {
+            text: Upd.app-busy ? Upd.app-status : "Update app to " + Upd.app-latest;
+            primary: true;
+            enabled: !Upd.app-busy;
+            clicked => {
+                Upd.app-update();
+            }
+        }
+        Button {
+            text: Upd.app-checking ? "Checking..." : "Check app";
+            small: true;
+            enabled: !Upd.app-checking && !Upd.app-busy;
+            clicked => {
+                Upd.app-check();
+            }
+        }
+    }
+    if Upd.app-error != "": ErrorBox {
+        text: Upd.app-error;
+    }
     Svc {
         title: "Test versions";
         desc: "Also offer pre-release versions. They get new features first but may have bugs.";
@@ -944,20 +982,6 @@ component AboutSection inherits Section {
             k: "APP VERSION";
             v: Upd.app-current;
         }
-    }
-    if Upd.app-supported && Upd.app-latest != "": HorizontalLayout {
-        alignment: start;
-        Button {
-            text: Upd.app-busy ? Upd.app-status : "Update app to " + Upd.app-latest;
-            primary: true;
-            enabled: !Upd.app-busy;
-            clicked => {
-                Upd.app-update();
-            }
-        }
-    }
-    if Upd.app-error != "": ErrorBox {
-        text: Upd.app-error;
     }
 }
 

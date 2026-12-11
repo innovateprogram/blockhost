@@ -1461,6 +1461,10 @@ impl crate::app::Ctl {
     }
 
     fn push_update(self: &C, u: UpdateStatus) {
+        let was = std::mem::replace(&mut self.st.lock().unwrap().app_beta, u.beta);
+        if u.beta && !was {
+            self.app_check_now(false);
+        }
         self.ui(move |ui| {
             let g = ui.global::<Upd>();
             g.set_loaded(true);
@@ -1495,7 +1499,10 @@ impl crate::app::Ctl {
                     Err(e) => Err(e),
                 },
                 "beta-on" | "beta-off" => client.put::<UpdateStatus, _>("/api/system/blockhost-update/beta", &json!({"enabled": what == "beta-on"})).await.map(Some),
-                _ => client.post_empty::<UpdateStatus>("/api/system/blockhost-update/check").await.map(Some),
+                _ => {
+                    c.app_check_now(true);
+                    client.post_empty::<UpdateStatus>("/api/system/blockhost-update/check").await.map(Some)
+                }
             };
             match r {
                 Ok(Some(u)) => c.push_update(u),
@@ -1529,17 +1536,69 @@ impl crate::app::Ctl {
         let c = self.clone();
         self.spawn(async move {
             loop {
-                if let Ok(Some(rel)) = crate::selfupdate::check().await {
+                c.app_check_now(false);
+                tokio::time::sleep(Duration::from_secs(3 * 3600)).await;
+            }
+        });
+    }
+
+    pub fn app_check_now(self: &C, manual: bool) {
+        if !crate::selfupdate::supported() || self.kiosk || self.direct.is_some() {
+            return;
+        }
+        let beta = {
+            let mut st = self.st.lock().unwrap();
+            if st.app_checking {
+                return;
+            }
+            st.app_checking = true;
+            st.app_beta
+        };
+        self.ui(|ui| {
+            let g = ui.global::<Upd>();
+            g.set_app_checking(true);
+            g.set_app_error(SharedString::new());
+        });
+        let c = self.clone();
+        self.spawn(async move {
+            let r = crate::selfupdate::check(beta).await;
+            c.st.lock().unwrap().app_checking = false;
+            match r {
+                Ok(Some(rel)) => {
                     let v = rel.version.clone();
-                    let first = c.st.lock().unwrap().app_release.as_ref().map(|r| r.version != v).unwrap_or(true);
-                    c.st.lock().unwrap().app_release = Some(rel);
+                    let first = {
+                        let mut st = c.st.lock().unwrap();
+                        let first = st.app_release.as_ref().map(|r| r.version != v).unwrap_or(true);
+                        st.app_release = Some(rel);
+                        first
+                    };
                     let shown = v.clone();
-                    c.ui(move |ui| ui.global::<Upd>().set_app_latest(shown.into()));
-                    if first {
-                        c.toast(format!("BlockHost app {v} is available. Update it in Settings > About."));
+                    c.ui(move |ui| {
+                        let g = ui.global::<Upd>();
+                        g.set_app_checking(false);
+                        g.set_app_checked(true);
+                        g.set_app_latest(shown.into());
+                    });
+                    if first && !manual {
+                        c.toast(format!("BlockHost app {v} is available. Update it in Settings > Updates."));
                     }
                 }
-                tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
+                Ok(None) => {
+                    c.st.lock().unwrap().app_release = None;
+                    c.ui(|ui| {
+                        let g = ui.global::<Upd>();
+                        g.set_app_checking(false);
+                        g.set_app_checked(true);
+                        g.set_app_latest(SharedString::new());
+                    });
+                }
+                Err(e) => c.ui(move |ui| {
+                    let g = ui.global::<Upd>();
+                    g.set_app_checking(false);
+                    if manual {
+                        g.set_app_error(format!("Could not check for app updates: {e}").into());
+                    }
+                }),
             }
         });
     }

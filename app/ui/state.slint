@@ -594,11 +594,14 @@ export global Upd {
     in property <bool> app-busy;
     in property <string> app-status;
     in property <string> app-error;
+    in property <bool> app-checking;
+    in property <bool> app-checked;
     callback check();
     callback set-beta(bool);
     callback apply();
     callback notes();
     callback app-update();
+    callback app-check();
 }
 
 export global Offsite {

@@ -450,6 +450,7 @@ fn wire(ui: &AppWindow, c: &C) {
     up.on_apply(cb!(c; => c.update_action("apply")));
     up.on_notes(cb!(c; => c.update_notes()));
     up.on_app_update(cb!(c; => c.app_update()));
+    up.on_app_check(cb!(c; => c.app_check_now(true)));
 
     let ts = ui.global::<Ts>();
     ts.on_set(cb!(c; v => c.ts_action(if v { "on" } else { "off" })));
