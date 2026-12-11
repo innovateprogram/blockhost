@@ -633,6 +633,11 @@
         </div>
       </div>
       {#if bh?.error}<div class="error-box">{bh.error}</div>{/if}
+      {#if bh?.setup?.error}
+        <div class="error-box">A system setup step failed and will be retried in 30 minutes. {bh.setup.error}</div>
+      {:else if bh?.setup?.pending?.length}
+        <p class="muted small">Finishing system setup ({bh.setup.pending.length} left): {bh.setup.running || bh.setup.pending[0]}...</p>
+      {/if}
       <div class="row-gap">
         {#if bh?.available && bh.latest}
           <button class="btn primary" disabled={readOnly || bhBusy || !!bhJob || !bh.canApply} onclick={() => updateAction("apply")}>Update to {bh.latest.version}</button>

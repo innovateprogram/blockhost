@@ -25,6 +25,7 @@ import (
 	"blockhost/daemon/internal/offsite"
 	"blockhost/daemon/internal/runtimes"
 	"blockhost/daemon/internal/servers"
+	"blockhost/daemon/internal/setup"
 	"blockhost/daemon/internal/stats"
 	"blockhost/daemon/internal/store"
 	"blockhost/daemon/internal/system"
@@ -169,6 +170,11 @@ func main() {
 	}
 	up.Restart = system.RestartDaemon
 	go up.Run(bg)
+	if up.CanRun() {
+		sr := setup.New(dir, setup.Steps)
+		up.Setup = sr.Status
+		go sr.Run(bg)
+	}
 
 	a := &api.API{
 		DDNS:        dd,

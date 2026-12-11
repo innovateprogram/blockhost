@@ -323,6 +323,15 @@ export interface UpdateStatus {
   canApply: boolean;
   checked?: string;
   error?: string;
+  setup?: SetupStatus;
+}
+
+export interface SetupStatus {
+  total: number;
+  done: number;
+  pending?: string[];
+  running?: string;
+  error?: string;
 }
 
 export interface TailscaleStatus {

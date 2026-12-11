@@ -1477,6 +1477,12 @@ impl crate::app::Ctl {
             g.set_beta(u.beta);
             g.set_can_apply(u.can_apply);
             g.set_error(u.error.into());
+            let su = u.setup.unwrap_or_default();
+            let left = su.pending.len();
+            let now = if su.running.is_empty() { su.pending.first().cloned().unwrap_or_default() } else { su.running };
+            let text = if left == 0 || !su.error.is_empty() { String::new() } else { format!("Finishing system setup ({left} left): {now}...") };
+            g.set_setup_text(text.into());
+            g.set_setup_error(if su.error.is_empty() { String::new() } else { format!("A system setup step failed and will be retried in 30 minutes. {}", su.error) }.into());
         });
     }
 

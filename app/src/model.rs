@@ -232,6 +232,17 @@ pub struct UpdateStatus {
     pub can_apply: bool,
     pub checked: Option<String>,
     pub error: String,
+    pub setup: Option<SetupStatus>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SetupStatus {
+    pub total: i32,
+    pub done: i32,
+    pub pending: Vec<String>,
+    pub running: String,
+    pub error: String,
 }
 
 #[derive(Deserialize, Clone, Debug, Default)]

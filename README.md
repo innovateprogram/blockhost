@@ -71,7 +71,9 @@ gh run download --name blockhost-os-iso --dir dist
 gh run download --name BlockHost-windows-x64 --dir dist
 ```
 
-Pushing a tag `vX.Y.Z` (or `vX.Y.Z-beta.N` for a test version) also publishes a GitHub release with `blockhostd-linux-amd64`, `blockhost-ui-linux-amd64`, `BlockHost-Setup.exe`, the ISO and `SHA256SUMS`. The tag has to match the version in `Makefile`, `app/Cargo.toml` and `daemon/main.go`; `make release V=0.5.0` (or `scripts/release.sh 0.5.0`) sets all of them, commits, tags and pushes. BlockHost OS checks these releases every 6 hours and installs one from Settings > Updates after verifying it against `SHA256SUMS`; the Windows app checks too and offers its update in Settings > About.
+Pushing a tag `vX.Y.Z` (or `vX.Y.Z-beta.N` for a test version) also publishes a GitHub release with `blockhostd-linux-amd64`, `blockhost-ui-linux-amd64`, `BlockHost-Setup.exe`, the ISO and `SHA256SUMS`. The tag has to match the version in `Makefile`, `app/Cargo.toml` and `daemon/main.go`; `make release V=0.5.0` (or `scripts/release.sh 0.5.0`) sets all of them, commits, tags and pushes. BlockHost OS checks these releases every 6 hours and installs one from Settings > Updates after verifying it against `SHA256SUMS`; the Windows app checks too and offers its update in Settings > Updates and on the connect screen, then installs it silently and reopens.
+
+Changes to the OS itself (packages, files under `/etc`, services) that a new version needs go in `daemon/internal/setup/steps.go` as well as in `iso/config`. Each step has a unique ID and runs once on every installed server after it updates to that version, in order, retrying every 30 minutes if it fails; helpers cover installing or removing packages, writing files (with a command to run when they change) and running commands. Steps must be safe to run on a fresh install too, since new installs run them all once.
 
 ## Building the ISO
 

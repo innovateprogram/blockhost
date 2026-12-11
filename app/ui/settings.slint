@@ -672,6 +672,12 @@ component UpdatesSection inherits Section {
     if Upd.error != "": ErrorBox {
         text: Upd.error;
     }
+    if Upd.setup-text != "": Small {
+        text: Upd.setup-text;
+    }
+    if Upd.setup-error != "": ErrorBox {
+        text: Upd.setup-error;
+    }
     HorizontalLayout {
         alignment: start;
         spacing: 8px;

@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"blockhost/daemon/internal/setup"
 )
 
 const Repo = "innovateprogram/blockhost"
@@ -31,13 +33,14 @@ type Release struct {
 }
 
 type Status struct {
-	Current   string     `json:"current"`
-	Latest    *Release   `json:"latest,omitempty"`
-	Available bool       `json:"available"`
-	Beta      bool       `json:"beta"`
-	CanApply  bool       `json:"canApply"`
-	Checked   *time.Time `json:"checked,omitempty"`
-	Error     string     `json:"error,omitempty"`
+	Current   string        `json:"current"`
+	Latest    *Release      `json:"latest,omitempty"`
+	Available bool          `json:"available"`
+	Beta      bool          `json:"beta"`
+	CanApply  bool          `json:"canApply"`
+	Checked   *time.Time    `json:"checked,omitempty"`
+	Error     string        `json:"error,omitempty"`
+	Setup     *setup.Status `json:"setup,omitempty"`
 }
 
 type Target struct {
@@ -59,6 +62,7 @@ type Updater struct {
 	Targets []Target
 	CanRun  func() bool
 	Restart func()
+	Setup   func() setup.Status
 }
 
 type saved struct {
@@ -93,6 +97,10 @@ func (u *Updater) Status() Status {
 	if !u.checked.IsZero() {
 		t := u.checked
 		st.Checked = &t
+	}
+	if u.Setup != nil {
+		ss := u.Setup()
+		st.Setup = &ss
 	}
 	return st
 }
