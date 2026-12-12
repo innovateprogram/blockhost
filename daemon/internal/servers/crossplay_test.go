@@ -2,6 +2,7 @@ package servers
 
 import (
 	"context"
+	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -86,6 +87,48 @@ func TestDownloadGeyserMC(t *testing.T) {
 	}
 	os.WriteFile(filepath.Join(dir, "plugins", "floodgate-spigot.jar"), nil, 0o644)
 	if !crossplayInstalled(dir, "paper") {
+		t.Fatal("not detected")
+	}
+}
+
+func TestDownloadModrinthFabric(t *testing.T) {
+	jar := []byte("fake floodgate")
+	h := sha1.Sum(jar)
+	sum := hex.EncodeToString(h[:])
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/project/floodgate/version":
+			if r.URL.Query().Get("game_versions") != `["26.2"]` || r.URL.Query().Get("loaders") != `["fabric"]` {
+				w.Write([]byte("[]"))
+				return
+			}
+			fmt.Fprintf(w, `[{"version_number":"2.2.6-b67","files":[{"url":"%s/f.jar","filename":"Floodgate-Fabric-2.2.6-b67.jar","primary":true,"hashes":{"sha1":"%s"}}]}]`, srv.URL, sum)
+		case r.URL.Path == "/f.jar":
+			w.Write(jar)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	old := ModrinthAPI
+	ModrinthAPI = srv.URL
+	defer func() { ModrinthAPI = old }()
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "mods", "Floodgate-Fabric.jar")
+	os.MkdirAll(filepath.Dir(dest), 0o755)
+	if err := downloadModrinth(context.Background(), "floodgate", "Floodgate", "fabric", "26.2", dest, func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(dest); string(b) != string(jar) {
+		t.Fatalf("got %q", b)
+	}
+	err := downloadModrinth(context.Background(), "floodgate", "Floodgate", "fabric", "1.8.9", dest, func(string) {})
+	if err == nil || !strings.Contains(err.Error(), "Minecraft 1.8.9") {
+		t.Fatalf("err %v", err)
+	}
+	os.WriteFile(filepath.Join(dir, "mods", "Geyser-Fabric.jar"), nil, 0o644)
+	if !crossplayInstalled(dir, "fabric") {
 		t.Fatal("not detected")
 	}
 }

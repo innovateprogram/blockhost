@@ -175,15 +175,27 @@ func (m *Manager) enableCrossplay(ctx context.Context, in *Instance, log func(st
 	for _, old := range crossplayJars(in.dir, cfg.Type) {
 		os.Remove(old)
 	}
-	for _, p := range []struct{ project, file string }{{"geyser", "Geyser-" + platform + ".jar"}, {"floodgate", "floodgate-" + platform + ".jar"}} {
-		if err := downloadGeyserMC(ctx, p.project, platform, filepath.Join(dir, p.file), log); err != nil {
-			return err
+	err := func() error {
+		if cfg.Type == "fabric" {
+			for _, p := range []struct{ project, name, file string }{{"geyser", "Geyser", "Geyser-Fabric.jar"}, {"floodgate", "Floodgate", "Floodgate-Fabric.jar"}} {
+				if err := downloadModrinth(ctx, p.project, p.name, "fabric", cfg.Version, filepath.Join(dir, p.file), log); err != nil {
+					return err
+				}
+			}
+			return ensureFabricAPI(ctx, in.dir, cfg.Version, log)
 		}
-	}
-	if cfg.Type == "fabric" {
-		if err := ensureFabricAPI(ctx, in.dir, cfg.Version, log); err != nil {
-			return err
+		for _, p := range []struct{ project, file string }{{"geyser", "Geyser-" + platform + ".jar"}, {"floodgate", "floodgate-" + platform + ".jar"}} {
+			if err := downloadGeyserMC(ctx, p.project, platform, filepath.Join(dir, p.file), log); err != nil {
+				return err
+			}
 		}
+		return nil
+	}()
+	if err != nil {
+		for _, j := range crossplayJars(in.dir, cfg.Type) {
+			os.Remove(j)
+		}
+		return err
 	}
 	if err := writeGeyserConfig(in.dir, cfg.Type, port); err != nil {
 		return err
@@ -243,13 +255,17 @@ func ensureFabricAPI(ctx context.Context, dir, mcVersion string, log func(string
 	if len(m) > 0 {
 		return nil
 	}
-	q := "https://api.modrinth.com/v2/project/fabric-api/version?loaders=" + url.QueryEscape(`["fabric"]`) + "&game_versions=" + url.QueryEscape(`["`+mcVersion+`"]`)
+	return downloadModrinth(ctx, "fabric-api", "Fabric API", "fabric", mcVersion, filepath.Join(dir, "mods", "fabric-api.jar"), log)
+}
+
+func downloadModrinth(ctx context.Context, project, name, loader, mcVersion, dest string, log func(string)) error {
+	q := ModrinthAPI + "/project/" + project + "/version?loaders=" + url.QueryEscape(`["`+loader+`"]`) + "&game_versions=" + url.QueryEscape(`["`+mcVersion+`"]`)
 	var versions []modrinthVersion
 	if err := runtimes.GetJSON(ctx, q, &versions); err != nil {
-		return err
+		return fmt.Errorf("could not reach Modrinth to download %s: %w", name, err)
 	}
 	if len(versions) == 0 || len(versions[0].Files) == 0 {
-		return fmt.Errorf("Fabric API is not available for Minecraft %s", mcVersion)
+		return fmt.Errorf("%s does not have a %s build for Minecraft %s yet. It usually catches up within a few days of a new Minecraft release, or you can change the server to a version it supports.", name, strings.ToUpper(loader[:1])+loader[1:], mcVersion)
 	}
 	v := versions[0]
 	f := v.Files[0]
@@ -258,8 +274,8 @@ func ensureFabricAPI(ctx context.Context, dir, mcVersion string, log func(string
 			f = c
 		}
 	}
-	log("Downloading Fabric API " + v.VersionNumber + "...")
-	return runtimes.Download(ctx, f.URL, filepath.Join(dir, "mods", "fabric-api-"+v.VersionNumber+".jar"), &runtimes.Artifact{SHA1: f.Hashes.SHA1}, nil)
+	log("Downloading " + name + " " + v.VersionNumber + "...")
+	return runtimes.Download(ctx, f.URL, dest, &runtimes.Artifact{SHA1: f.Hashes.SHA1}, nil)
 }
 
 func writeGeyserConfig(dir, typ string, port int) error {
