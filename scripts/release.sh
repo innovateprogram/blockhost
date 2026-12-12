@@ -60,4 +60,4 @@ echo
 echo "Pushed v$v. GitHub is now building it, which takes about 15 minutes."
 echo "Progress: https://github.com/$repo/actions"
 echo "Release:  https://github.com/$repo/releases/tag/v$v"
-echo "When it is published, press Check for updates in Settings (server) or About (Windows app)."
+echo "When it is published, press Check now in Settings > Updates, on the server or in the Windows app."
