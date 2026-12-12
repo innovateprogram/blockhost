@@ -1,4 +1,4 @@
-import { Theme, H1, FieldLabel, Small } from "theme.slint";
+import { Theme, H1, FieldLabel, Small, SelText } from "theme.slint";
 import { Button, TextField, Field, Select, Checkbox, Slider, Panel, ErrorBox, WarnBox, LinkText } from "widgets.slint";
 import { NewSrv, Shell } from "state.slint";
 
@@ -190,7 +190,7 @@ export component NewServerPage inherits HorizontalLayout {
                             vertical-alignment: bottom;
                             horizontal-stretch: 1;
                         }
-                        Text {
+                        SelText {
                             text: NewSrv.ram-text;
                             font-family: Theme.mono;
                             font-weight: 700;
@@ -208,14 +208,14 @@ export component NewServerPage inherits HorizontalLayout {
                         }
                     }
                     HorizontalLayout {
-                        Text {
+                        SelText {
                             text: "512 MB";
                             font-family: Theme.mono;
                             font-size: 11px;
                             color: Theme.muted;
                             horizontal-stretch: 1;
                         }
-                        Text {
+                        SelText {
                             text: NewSrv.max-text;
                             font-family: Theme.mono;
                             font-size: 11px;
@@ -261,7 +261,7 @@ export component NewServerPage inherits HorizontalLayout {
                         HorizontalLayout {
                             spacing: 4px;
                             alignment: start;
-                            Text {
+                            SelText {
                                 text: "I accept the";
                                 vertical-alignment: center;
                                 color: Theme.text;
@@ -281,7 +281,7 @@ export component NewServerPage inherits HorizontalLayout {
                                     background: Theme.accent;
                                 }
                             }
-                            Text {
+                            SelText {
                                 text: ".";
                                 vertical-alignment: center;
                                 color: Theme.text;

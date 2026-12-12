@@ -1,4 +1,4 @@
-import { Theme, Key, Small } from "theme.slint";
+import { Theme, Key, Small, SelText, SelWrap } from "theme.slint";
 import { Button, Panel, ErrorBox, Checkbox, LinkText } from "widgets.slint";
 import { Files, FileItem, Srv } from "state.slint";
 
@@ -158,7 +158,7 @@ export component FilesTab inherits Panel {
                     }
                 }
                 for c[i] in Files.crumbs: HorizontalLayout {
-                    Text {
+                    SelText {
                         text: " / ";
                         font-family: Theme.mono;
                         font-size: 13px;
@@ -213,7 +213,7 @@ export component FilesTab inherits Panel {
                 padding-right: 16px;
                 padding-top: 8px;
                 padding-bottom: 8px;
-                Text {
+                SelWrap {
                     text: "The server is running. Changes to config files usually need a restart, and the server may overwrite some files while it runs.";
                     font-size: 12px;
                     color: Theme.muted;
@@ -249,7 +249,7 @@ export component FilesTab inherits Panel {
                     horizontal-stretch: 1;
                     vertical-alignment: center;
                 }
-                if u.error != "": Text {
+                if u.error != "": SelText {
                     text: u.error;
                     color: Theme.danger;
                     font-size: 12px;
@@ -266,7 +266,7 @@ export component FilesTab inherits Panel {
                         background: Theme.accent;
                     }
                 }
-                if u.error == "": Text {
+                if u.error == "": SelText {
                     width: 160px;
                     text: u.text;
                     font-family: Theme.mono;
@@ -330,7 +330,7 @@ export component FilesTab inherits Panel {
         }
         if Files.entries.length == 0 && !Files.loading: Rectangle {
             height: 120px;
-            Text {
+            SelText {
                 text: Files.can-upload ? "This folder is empty. Drop files here to upload them." : "This folder is empty.";
                 color: Theme.muted;
                 font-size: 13px;
@@ -341,7 +341,7 @@ export component FilesTab inherits Panel {
         background: Theme.dark ? #121212d9 : #f2f2f0d9;
         border-width: 2px;
         border-color: Theme.accent;
-        Text {
+        SelText {
             text: "Drop to upload to /" + Files.path;
             font-family: Theme.mono;
             font-weight: 700;

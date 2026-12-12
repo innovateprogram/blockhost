@@ -274,6 +274,8 @@ fn wire(ui: &AppWindow, c: &C) {
 
     ui.global::<Util>().on_find_prefix(|list, prefix, from| Ctl::find_prefix(list, &prefix, from));
     ui.global::<Util>().on_search(|list, query| Ctl::search(list, &query));
+    ui.global::<Util>().on_grid_text(|lines, r0, c0, r1, c1| Ctl::grid_text(lines, r0, c0, r1, c1));
+    ui.global::<Util>().on_word_at(|lines, r, c| Ctl::word_at(lines, r, c));
 
     let sh = ui.global::<Shell>();
     sh.on_navigate(cb!(c; p => c.navigate(&p)));
@@ -401,6 +403,7 @@ fn wire(ui: &AppWindow, c: &C) {
     }));
     t.on_reconnect(cb!(c; => c.open_terminal()));
     t.on_paste(cb!(c; => c.term_paste()));
+    ui.global::<Util>().on_copy(cb!(c; t => c.copy_text(&t)));
     t.on_scroll(cb!(c; n => c.term_scroll(n)));
 
     let os = ui.global::<Offsite>();

@@ -1220,6 +1220,61 @@ impl Ctl {
         });
     }
 
+    fn grid_row(line: &crate::Line) -> Vec<char> {
+        let mut row: Vec<char> = Vec::new();
+        for s in line.spans.iter() {
+            let col = s.col.max(0) as usize;
+            for (k, ch) in s.text.chars().enumerate() {
+                if row.len() <= col + k {
+                    row.resize(col + k + 1, ' ');
+                }
+                row[col + k] = ch;
+            }
+        }
+        row
+    }
+
+    pub fn grid_text(lines: ModelRc<crate::Line>, r0: i32, c0: i32, r1: i32, c1: i32) -> SharedString {
+        let n = lines.row_count() as i32;
+        let mut out: Vec<String> = Vec::new();
+        for r in r0.max(0)..=r1.min(n - 1) {
+            let Some(line) = lines.row_data(r as usize) else { continue };
+            let row = Self::grid_row(&line);
+            let from = if r == r0 { (c0.max(0) as usize).min(row.len()) } else { 0 };
+            let to = if r == r1 { (c1.max(0) as usize).min(row.len()) } else { row.len() };
+            let s: String = if from < to { row[from..to].iter().collect() } else { String::new() };
+            out.push(s.trim_end().to_string());
+        }
+        out.join("\n").into()
+    }
+
+    pub fn word_at(lines: ModelRc<crate::Line>, r: i32, c: i32) -> ModelRc<i32> {
+        let row = lines.row_data(r.max(0) as usize).map(|l| Self::grid_row(&l)).unwrap_or_default();
+        let c = c.max(0) as usize;
+        let word = |ch: char| !ch.is_whitespace() && !"\"'()[]{}<>|,;".contains(ch);
+        if c >= row.len() || !word(row[c]) {
+            return ModelRc::new(VecModel::from(vec![c as i32, c as i32]));
+        }
+        let mut a = c;
+        while a > 0 && word(row[a - 1]) {
+            a -= 1;
+        }
+        let mut b = c;
+        while b < row.len() && word(row[b]) {
+            b += 1;
+        }
+        ModelRc::new(VecModel::from(vec![a as i32, b as i32]))
+    }
+
+    pub fn copy_text(self: &C, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        if crate::platform::set_clipboard(text) {
+            self.toast("Copied to the clipboard.".to_string());
+        }
+    }
+
     pub fn search(list: ModelRc<SharedString>, query: &str) -> ModelRc<i32> {
         let norm = |s: &str| s.to_lowercase().replace(['_', '-', '/'], " ");
         let q = norm(query.trim());

@@ -1,4 +1,4 @@
-import { Theme, H2, Key, Small } from "theme.slint";
+import { Theme, H2, Key, Small, SelText } from "theme.slint";
 import { Button, Panel, ErrorBox, Toggle, Field, Select } from "widgets.slint";
 import { JobLog } from "views.slint";
 import { Backups, Files, Srv, BackupItem } from "state.slint";
@@ -123,7 +123,7 @@ component BackupList inherits Section {
         height: 84px;
         border-width: 2px;
         border-color: Theme.border;
-        Text {
+        SelText {
             text: "No backups yet.";
             color: Theme.muted;
         }
@@ -164,7 +164,7 @@ component Schedule inherits Section {
         text: "SCHEDULE";
     }
     HorizontalLayout {
-        Text {
+        SelText {
             text: "Automatic backups";
             vertical-alignment: center;
             horizontal-stretch: 1;

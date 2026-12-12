@@ -37,6 +37,7 @@ pub struct Screen {
     pub bracketed: bool,
     pub offset: usize,
     pub replies: Vec<u8>,
+    pub title: String,
 }
 
 pub struct Term {
@@ -83,6 +84,7 @@ impl Screen {
             bracketed: false,
             offset: 0,
             replies: Vec::new(),
+            title: String::new(),
         }
     }
 
@@ -197,6 +199,10 @@ impl Screen {
                 self.grid = m;
             }
         }
+    }
+
+    pub fn char_at_cursor(&self) -> char {
+        self.grid.get(self.cy).and_then(|l| l.get(self.cx)).map(|c| c.ch).unwrap_or(' ')
     }
 
     pub fn render(&self) -> Vec<StyledLine> {
@@ -436,6 +442,13 @@ impl Perform for Screen {
             }
             'c' => self.replies.extend(b"\x1b[?1;2c"),
             _ => {}
+        }
+    }
+
+    fn osc_dispatch(&mut self, params: &[&[u8]], _bell: bool) {
+        if params.len() >= 2 && (params[0] == b"0" || params[0] == b"2") {
+            let t = params[1..].join(&b';');
+            self.title = String::from_utf8_lossy(&t).chars().filter(|c| !c.is_control()).take(200).collect();
         }
     }
 

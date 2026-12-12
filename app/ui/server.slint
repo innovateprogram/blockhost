@@ -1,4 +1,4 @@
-import { Theme, H1, H2, Key, Small } from "theme.slint";
+import { Theme, H1, H2, Key, Small, SelText, SelWrap } from "theme.slint";
 import { Button, TextField, Panel, Meter, StatusBlock, ErrorBox, WarnBox, Tabs, LinkText } from "widgets.slint";
 import { LinesView } from "views.slint";
 import { ChartPanel } from "dashboard.slint";
@@ -23,7 +23,7 @@ component Box inherits Panel {
                 text: root.title;
                 horizontal-stretch: 1;
             }
-            Text {
+            SelText {
                 text: root.right;
                 font-family: Theme.mono;
                 font-size: 13px;
@@ -43,7 +43,7 @@ component Stat inherits HorizontalLayout {
         vertical-alignment: center;
         horizontal-stretch: 1;
     }
-    Text {
+    SelText {
         text: root.v;
         font-family: Theme.mono;
         font-size: 13px;
@@ -83,7 +83,7 @@ component ConsoleBox inherits Rectangle {
             HorizontalLayout {
                 padding: 8px;
                 spacing: 8px;
-                Text {
+                SelText {
                     text: ">";
                     font-family: Theme.mono;
                     font-weight: 700;
@@ -129,7 +129,7 @@ component ConsoleBox inherits Rectangle {
         if Srv.console-error != "": Rectangle {
             background: Theme.surface;
             height: 26px;
-            Text {
+            SelText {
                 x: 12px;
                 text: Srv.console-error;
                 color: Theme.danger;
@@ -180,7 +180,7 @@ component Aside inherits VerticalLayout {
                     horizontal-stretch: 1;
                     vertical-alignment: center;
                 }
-                Text {
+                SelText {
                     text: Srv.server.mem-text;
                     font-family: Theme.mono;
                     font-size: 13px;
@@ -211,7 +211,7 @@ component Aside inherits VerticalLayout {
                     y: (parent.height - 8px) / 2;
                     background: Theme.accent;
                 }
-                Text {
+                SelText {
                     text: p;
                     font-family: Theme.mono;
                     font-size: 13px;
@@ -305,7 +305,7 @@ export component ServerPage inherits VerticalLayout {
                         horizontal-stretch: 1;
                     }
                 }
-                Text {
+                SelWrap {
                     text: Srv.server.meta;
                     font-family: Theme.mono;
                     font-size: 12px;

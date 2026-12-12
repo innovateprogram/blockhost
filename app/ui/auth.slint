@@ -1,4 +1,4 @@
-import { Theme, H1, H2, Body, Small, FieldLabel } from "theme.slint";
+import { Theme, H1, H2, Body, Small, FieldLabel, SelText, SelWrap } from "theme.slint";
 import { Button, TextField, Field, Select, SearchSelect, Brand, Panel, ErrorBox, WarnBox, OkText, Scroller, Checkbox, LinkText } from "widgets.slint";
 import { Auth, Connect, Wifi, Shell, WifiItem, HostEntry, Upd } from "state.slint";
 
@@ -35,7 +35,7 @@ component Centered inherits Rectangle {
 
 export component BootScreen inherits Rectangle {
     background: Theme.bg;
-    Text {
+    SelText {
         text: Shell.boot-text;
         font-family: Theme.mono;
         font-size: 13px;
@@ -128,7 +128,7 @@ export component AuthScreen inherits Centered {
                 H1 {
                     text: "Log in";
                 }
-                Text {
+                SelText {
                     text: Auth.host;
                     font-family: Theme.mono;
                     font-size: 13px;
@@ -182,7 +182,7 @@ export component WifiList inherits VerticalLayout {
         height: 64px;
         border-width: 2px;
         border-color: Theme.border;
-        Text {
+        SelText {
             text: "No Wi-Fi networks found.";
             color: Theme.muted;
             font-size: 13px;
@@ -192,7 +192,7 @@ export component WifiList inherits VerticalLayout {
         height: 64px;
         border-width: 2px;
         border-color: Theme.border;
-        Text {
+        SelText {
             text: "Scanning...";
             font-family: Theme.mono;
             color: Theme.muted;
@@ -361,7 +361,7 @@ export component ConnectScreen inherits Centered {
                 height: 72px;
                 border-width: 2px;
                 border-color: Theme.border;
-                Text {
+                SelText {
                     text: Connect.scanning ? "Searching your network..." : "No servers found yet.";
                     font-family: Theme.mono;
                     font-size: 12px;
@@ -461,7 +461,7 @@ export component ConnectScreen inherits Centered {
             }
             if Upd.app-supported && Upd.app-latest != "": HorizontalLayout {
                 spacing: 12px;
-                Text {
+                SelWrap {
                     text: "BlockHost app " + Upd.app-latest + " is available.";
                     font-size: 13px;
                     color: Theme.muted;
@@ -498,7 +498,7 @@ export component ConnectScreen inherits Centered {
                 FieldLabel {
                     text: "SERVER";
                 }
-                Text {
+                SelWrap {
                     text: Connect.pin-name + "  ·  " + Connect.pin-address;
                     font-family: Theme.mono;
                     font-size: 13px;
@@ -511,7 +511,7 @@ export component ConnectScreen inherits Centered {
                 FieldLabel {
                     text: "CERTIFICATE SHA-256";
                 }
-                Text {
+                SelWrap {
                     text: Connect.pin-fingerprint;
                     font-family: Theme.mono;
                     font-size: 12px;

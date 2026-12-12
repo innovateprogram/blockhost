@@ -1,4 +1,4 @@
-import { Theme, H2, FieldLabel, Small } from "theme.slint";
+import { Theme, H2, FieldLabel, Small, SelText, SelWrap } from "theme.slint";
 import { Button, Panel, ErrorBox, WarnBox, OkText, Toggle, Field, Select, TextField, Slider, LinkText } from "widgets.slint";
 import { JobLog } from "views.slint";
 import { Section } from "backups.slint";
@@ -12,7 +12,7 @@ component PropInput inherits VerticalLayout {
     if root.f.kind == "bool": HorizontalLayout {
         min-height: 40px;
         spacing: 12px;
-        Text {
+        SelWrap {
             text: root.f.label;
             font-size: 13px;
             color: Theme.text;
@@ -74,7 +74,7 @@ component General inherits Section {
                 horizontal-stretch: 1;
                 vertical-alignment: bottom;
             }
-            Text {
+            SelText {
                 text: SrvSet.ram-text;
                 font-family: Theme.mono;
                 font-weight: 700;
@@ -134,7 +134,7 @@ component GameSettings inherits Section {
             text: "GAME SETTINGS";
             horizontal-stretch: 1;
         }
-        Text {
+        SelText {
             text: "server.properties";
             font-size: 13px;
             color: Theme.muted;
@@ -226,7 +226,7 @@ component GameSettings inherits Section {
         if SrvSet.props-saved && SrvSet.changed-count == 0: OkText {
             text: "Saved. Restart the server to apply.";
         }
-        if SrvSet.changed-count > 0: Text {
+        if SrvSet.changed-count > 0: SelText {
             text: SrvSet.changed-count + " unsaved change" + (SrvSet.changed-count == 1 ? "" : "s");
             font-size: 13px;
             color: Theme.muted;
@@ -296,7 +296,7 @@ component PlayerList inherits Section {
                 y: (parent.height - 8px) / 2;
                 background: Theme.accent;
             }
-            Text {
+            SelText {
                 text: p.name;
                 font-family: Theme.mono;
                 font-size: 13px;
@@ -388,7 +388,7 @@ component PublicAccess inherits Section {
     Small {
         text: "Lets players outside your home network join. BlockHost asks your router to forward port " + Srv.server.port + " to this server (UPnP).";
     }
-    if SrvSet.pub-busy || SrvSet.pub-state == "working": Text {
+    if SrvSet.pub-busy || SrvSet.pub-state == "working": SelText {
         text: "Asking your router...";
         font-family: Theme.mono;
         font-size: 12px;
@@ -412,7 +412,7 @@ component PublicAccess inherits Section {
                 FieldLabel {
                     text: "ADDRESS FOR PLAYERS";
                 }
-                Text {
+                SelWrap {
                     text: SrvSet.pub-address;
                     font-family: Theme.mono;
                     font-size: 18px;
@@ -494,7 +494,7 @@ component Crossplay inherits Section {
                 FieldLabel {
                     text: "BEDROCK ADDRESS";
                 }
-                Text {
+                SelWrap {
                     text: SrvSet.cross-address;
                     font-family: Theme.mono;
                     font-size: 18px;
@@ -502,7 +502,7 @@ component Crossplay inherits Section {
                     color: Theme.text;
                     wrap: word-wrap;
                 }
-                Text {
+                SelText {
                     text: "Port " + SrvSet.cross-port;
                     font-family: Theme.mono;
                     font-size: 12px;

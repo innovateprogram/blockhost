@@ -4,6 +4,8 @@ import "../fonts/Inter-SemiBold.ttf";
 import "../fonts/Inter-Bold.ttf";
 import "../fonts/JetBrainsMono-Regular.ttf";
 import "../fonts/JetBrainsMono-Bold.ttf";
+import "../fonts/UbuntuMono-Regular.ttf";
+import "../fonts/UbuntuMono-Bold.ttf";
 
 export global Theme {
     in-out property <bool> dark: true;
@@ -26,6 +28,26 @@ export global Theme {
     out property <string> body: "Inter";
     out property <length> cell-w: 7.8px;
     out property <length> cell-h: 16px;
+    out property <color> selection: dark ? #5fae3e66 : #5fae3e55;
+    out property <string> term-font: "Ubuntu Mono";
+    out property <length> term-font-size: 16px;
+    out property <length> term-cell-w: 8px;
+    out property <length> term-cell-h: 18px;
+    out property <color> term-bg: #300a24;
+    out property <color> term-fg: #ffffff;
+    out property <color> term-header: #2c2c2c;
+}
+
+export component SelText inherits TextInput {
+    read-only: true;
+    text-cursor-width: 0px;
+    selection-background-color: Theme.selection;
+    selection-foreground-color: self.color;
+}
+
+export component SelWrap inherits SelText {
+    single-line: false;
+    wrap: word-wrap;
 }
 
 export component H1 inherits Text {
@@ -39,7 +61,7 @@ export component H1 inherits Text {
     min-height: 32px;
 }
 
-export component H2 inherits Text {
+export component H2 inherits SelText {
     font-family: Theme.mono;
     font-weight: 700;
     font-size: 13px;
@@ -57,7 +79,7 @@ export component H3 inherits Text {
     overflow: elide;
 }
 
-export component FieldLabel inherits Text {
+export component FieldLabel inherits SelText {
     font-family: Theme.mono;
     font-weight: 700;
     font-size: 12px;
@@ -65,7 +87,7 @@ export component FieldLabel inherits Text {
     color: Theme.muted;
 }
 
-export component Key inherits Text {
+export component Key inherits SelText {
     font-family: Theme.mono;
     font-weight: 700;
     font-size: 11px;
@@ -73,27 +95,27 @@ export component Key inherits Text {
     color: Theme.muted;
 }
 
-export component Body inherits Text {
+export component Body inherits SelWrap {
     font-family: Theme.body;
     font-size: 14px;
     color: Theme.text;
     wrap: word-wrap;
 }
 
-export component Small inherits Text {
+export component Small inherits SelWrap {
     font-family: Theme.body;
     font-size: 13px;
     color: Theme.muted;
     wrap: word-wrap;
 }
 
-export component Mono inherits Text {
+export component Mono inherits SelText {
     font-family: Theme.mono;
     font-size: 12px;
     color: Theme.muted;
 }
 
-export component Num inherits Text {
+export component Num inherits SelText {
     font-family: Theme.mono;
     font-size: 13px;
     color: Theme.text;

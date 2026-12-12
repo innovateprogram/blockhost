@@ -338,7 +338,8 @@ func (a *API) terminal(w http.ResponseWriter, r *http.Request) {
 	defer a.Activity.Open()()
 	log.Printf("terminal opened from %s", clientIP(r))
 
-	cmd := exec.Command(shell(), "-l")
+	sh := shell()
+	cmd := exec.Command(sh, shellArgs(sh, a.DataDir)...)
 	home, err := os.UserHomeDir()
 	if err != nil {
 		home = "/"
@@ -373,6 +374,7 @@ func (a *API) terminal(w http.ResponseWriter, r *http.Request) {
 		conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
 		return conn.WriteMessage(typ, b)
 	}
+	write(websocket.BinaryMessage, []byte(terminalWelcome(a.Version, a.Servers.List(), swapLastLogin(a.DataDir, clientIP(r)))))
 	go func() {
 		buf := make([]byte, 32*1024)
 		for {

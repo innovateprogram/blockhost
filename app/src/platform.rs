@@ -43,9 +43,23 @@ pub fn clipboard() -> Option<String> {
     arboard::Clipboard::new().ok()?.get_text().ok()
 }
 
+#[cfg(windows)]
+pub fn set_clipboard(text: &str) -> bool {
+    arboard::Clipboard::new().and_then(|mut c| c.set_text(text.replace('\n', "\r\n"))).is_ok()
+}
+
+#[cfg(not(windows))]
+static LOCAL_CLIPBOARD: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
 #[cfg(not(windows))]
 pub fn clipboard() -> Option<String> {
-    None
+    let t = LOCAL_CLIPBOARD.lock().ok()?.clone();
+    (!t.is_empty()).then_some(t)
+}
+
+#[cfg(not(windows))]
+pub fn set_clipboard(text: &str) -> bool {
+    LOCAL_CLIPBOARD.lock().map(|mut c| *c = text.to_string()).is_ok()
 }
 
 pub fn open_url(url: &str) {

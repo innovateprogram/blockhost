@@ -1,4 +1,4 @@
-import { Theme, H1, Small } from "theme.slint";
+import { Theme, H1, Small, SelText, SelWrap } from "theme.slint";
 import { Button, Panel, ErrorBox, Toggle, Field, Select, TextField, Checkbox, ChoiceSeg, Modal, ModalBody, ModalFooter, Scroller } from "widgets.slint";
 import { Tasks } from "state.slint";
 
@@ -41,14 +41,14 @@ component TaskCard inherits Panel {
                 }
             }
         }
-        Text {
+        SelWrap {
             text: Tasks.items[root.index].meta;
             font-family: Theme.mono;
             font-size: 12px;
             color: Tasks.items[root.index].status == "bad" ? Theme.danger : Theme.muted;
             wrap: word-wrap;
         }
-        Text {
+        SelWrap {
             text: Tasks.items[root.index].steps;
             font-family: Theme.mono;
             font-size: 12px;
@@ -106,7 +106,7 @@ component TaskCard inherits Panel {
             border-color: Theme.border;
             height: min(260px, logt.preferred-height + 20px);
             clip: true;
-            logt := Text {
+            logt := SelWrap {
                 x: 10px;
                 y: min(10px, parent.height - self.height - 10px);
                 width: parent.width - 20px;
@@ -155,7 +155,7 @@ export component TasksPage inherits VerticalLayout {
             width: parent.width - 4px;
             padding: 20px;
             spacing: 6px;
-            Text {
+            SelText {
                 text: "No tasks yet.";
                 color: Theme.text;
                 font-size: 14px;
@@ -181,7 +181,7 @@ component StepRow inherits Rectangle {
         width: parent.width - 4px;
         padding: 8px;
         spacing: 8px;
-        Text {
+        SelText {
             text: root.index + 1;
             font-family: Theme.mono;
             color: Theme.muted;

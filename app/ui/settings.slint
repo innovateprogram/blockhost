@@ -1,4 +1,4 @@
-import { Theme, H1, H2, Key, Small, FieldLabel } from "theme.slint";
+import { Theme, H1, H2, Key, Small, FieldLabel, SelText, SelWrap } from "theme.slint";
 import { Button, Panel, ErrorBox, WarnBox, OkText, Toggle, Field, Select, SearchSelect, TextField, ChoiceSeg } from "widgets.slint";
 import { JobLog } from "views.slint";
 import { Section } from "backups.slint";
@@ -25,13 +25,13 @@ component Svc inherits HorizontalLayout {
     VerticalLayout {
         horizontal-stretch: 1;
         spacing: 2px;
-        Text {
+        SelText {
             text: root.title;
             font-weight: 700;
             font-size: 14px;
             color: Theme.text;
         }
-        Text {
+        SelWrap {
             text: root.desc;
             font-size: 13px;
             color: Theme.muted;
@@ -140,7 +140,7 @@ component WifiSection inherits Section {
                 horizontal-stretch: 1;
                 overflow: elide;
             }
-            Text {
+            SelText {
                 text: Wifi.address;
                 font-family: Theme.mono;
                 font-size: 12px;
@@ -240,7 +240,7 @@ component DisplaySection inherits Section {
                 }
             }
         }
-        if Sys.screen-log != "": Text {
+        if Sys.screen-log != "": SelWrap {
             text: Sys.screen-log;
             font-family: Theme.mono;
             font-size: 11px;
@@ -339,7 +339,7 @@ component RemoteSection inherits Section {
     if Ts.loaded && !Ts.installed: Small {
         text: "Tailscale is not installed on this server. Reinstall it from a newer BlockHost OS ISO to use it.";
     }
-    if Ts.enabled && (Ts.busy || Ts.state == "starting" || (Ts.state == "login" && Ts.auth-url == "")): Text {
+    if Ts.enabled && (Ts.busy || Ts.state == "starting" || (Ts.state == "login" && Ts.auth-url == "")): SelText {
         text: "Starting Tailscale...";
         font-family: Theme.mono;
         font-size: 12px;
@@ -350,7 +350,7 @@ component RemoteSection inherits Section {
         Small {
             text: "Sign in to add this server to your Tailscale network. The link works on any device.";
         }
-        Text {
+        SelWrap {
             text: Ts.auth-url;
             font-family: Theme.mono;
             font-size: 12px;
@@ -383,7 +383,7 @@ component RemoteSection inherits Section {
                 FieldLabel {
                     text: "TAILSCALE ADDRESS";
                 }
-                Text {
+                SelWrap {
                     text: Ts.ip;
                     font-family: Theme.mono;
                     font-size: 18px;
@@ -391,7 +391,7 @@ component RemoteSection inherits Section {
                     color: Theme.text;
                     wrap: word-wrap;
                 }
-                if Ts.name != "": Text {
+                if Ts.name != "": SelWrap {
                     text: Ts.name;
                     font-family: Theme.mono;
                     font-size: 12px;
@@ -426,13 +426,13 @@ component RemoteSection inherits Section {
     }
     VerticalLayout {
         spacing: 2px;
-        Text {
+        SelText {
             text: "Dynamic DNS";
             font-weight: 700;
             font-size: 14px;
             color: Theme.text;
         }
-        Text {
+        SelWrap {
             text: "Gives your home internet connection a name like myserver.duckdns.org that follows your IP when it changes. Use it as the address for players with Internet access turned on.";
             font-size: 13px;
             color: Theme.muted;
@@ -499,7 +499,7 @@ component RemoteSection inherits Section {
                 FieldLabel {
                     text: "YOUR ADDRESS";
                 }
-                Text {
+                SelWrap {
                     text: Ddns.address;
                     font-family: Theme.mono;
                     font-size: 18px;
@@ -507,7 +507,7 @@ component RemoteSection inherits Section {
                     color: Theme.text;
                     wrap: word-wrap;
                 }
-                Text {
+                SelWrap {
                     text: Ddns.detail;
                     font-family: Theme.mono;
                     font-size: 12px;
@@ -520,7 +520,7 @@ component RemoteSection inherits Section {
             text: Ddns.message;
         }
     }
-    if Ddns.saved && !Ddns.is-off && Ddns.state == "working": Text {
+    if Ddns.saved && !Ddns.is-off && Ddns.state == "working": SelText {
         text: "Updating...";
         font-family: Theme.mono;
         font-size: 12px;
@@ -625,7 +625,7 @@ component OffsiteSection inherits Section {
             }
         }
     }
-    if Offsite.last != "": Text {
+    if Offsite.last != "": SelWrap {
         text: Offsite.last;
         font-family: Theme.mono;
         font-size: 12px;
@@ -646,7 +646,7 @@ component UpdatesSection inherits Section {
             text: "UPDATES";
             horizontal-stretch: 1;
         }
-        if Sys.reboot-required: Text {
+        if Sys.reboot-required: SelText {
             text: "Reboot required";
             font-family: Theme.mono;
             font-weight: 700;
@@ -656,13 +656,13 @@ component UpdatesSection inherits Section {
     }
     VerticalLayout {
         spacing: 2px;
-        Text {
+        SelText {
             text: "BlockHost " + Upd.current;
             font-weight: 700;
             font-size: 14px;
             color: Theme.text;
         }
-        Text {
+        SelWrap {
             text: (!Upd.loaded ? "Checking for updates..." : Upd.available ? "Version " + Upd.latest + " is available" + (Upd.prerelease ? " (test version)." : ".") : Upd.latest != "" ? "Up to date." : "Not checked yet.") + " Minecraft servers keep running during the update.";
             font-size: 13px;
             color: Theme.muted;
@@ -710,13 +710,13 @@ component UpdatesSection inherits Section {
     }
     if Upd.app-supported: VerticalLayout {
         spacing: 2px;
-        Text {
+        SelText {
             text: "BlockHost app " + Upd.app-current;
             font-weight: 700;
             font-size: 14px;
             color: Theme.text;
         }
-        Text {
+        SelWrap {
             text: Upd.app-checking ? "Checking for app updates..." : Upd.app-latest != "" ? "Version " + Upd.app-latest + " of this app is available. It installs in a few seconds and reopens by itself." : Upd.app-checked ? "This app is up to date." : "Not checked yet.";
             font-size: 13px;
             color: Theme.muted;
@@ -765,13 +765,13 @@ component UpdatesSection inherits Section {
     }
     VerticalLayout {
         spacing: 2px;
-        Text {
+        SelText {
             text: "Debian packages";
             font-weight: 700;
             font-size: 14px;
             color: Theme.text;
         }
-        Text {
+        SelWrap {
             text: "Installs the latest Debian security and bug-fix updates. Minecraft servers keep running.";
             font-size: 13px;
             color: Theme.muted;
@@ -951,7 +951,7 @@ component AboutRow inherits HorizontalLayout {
         text: root.k;
         width: 110px;
     }
-    Text {
+    SelWrap {
         text: root.v;
         font-family: Theme.mono;
         font-size: root.size;

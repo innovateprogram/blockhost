@@ -224,24 +224,35 @@ const LIGHT: [u32; 16] = [
     0x3b7fcc, 0x9b4fb2, 0x2a948c, 0x1a1a1a,
 ];
 
-pub fn rgb_of(c: Col, dark: bool, fg: bool) -> u32 {
+pub struct Palette {
+    pub ansi: [u32; 16],
+    pub fg: u32,
+    pub bg: u32,
+    pub bright_bold: bool,
+}
+
+pub const DARK_PAL: Palette = Palette { ansi: DARK, fg: 0xe6e6e6, bg: 0x0d0d0d, bright_bold: true };
+pub const LIGHT_PAL: Palette = Palette { ansi: LIGHT, fg: 0x1a1a1a, bg: 0xfbfbfa, bright_bold: false };
+pub const UBUNTU_PAL: Palette = Palette {
+    ansi: [
+        0x2e3436, 0xcc0000, 0x4e9a06, 0xc4a000, 0x3465a4, 0x75507b, 0x06989a, 0xd3d7cf, 0x555753, 0xef2929, 0x8ae234, 0xfce94f,
+        0x729fcf, 0xad7fa8, 0x34e2e2, 0xeeeeec,
+    ],
+    fg: 0xffffff,
+    bg: 0x300a24,
+    bright_bold: true,
+};
+
+fn rgb_in(c: Col, pal: &Palette, fg: bool) -> u32 {
     match c {
         Col::Default => {
             if fg {
-                if dark { 0xe6e6e6 } else { 0x1a1a1a }
-            } else if dark {
-                0x0d0d0d
+                pal.fg
             } else {
-                0xfbfbfa
+                pal.bg
             }
         }
-        Col::Idx(i) if i < 16 => {
-            if dark {
-                DARK[i as usize]
-            } else {
-                LIGHT[i as usize]
-            }
-        }
+        Col::Idx(i) if i < 16 => pal.ansi[i as usize],
         Col::Idx(i) if i < 232 => {
             let i = i - 16;
             let v = |n: u8| if n == 0 { 0 } else { 55 + n as u32 * 40 };
@@ -265,29 +276,29 @@ pub struct Painted {
     pub bg: Option<u32>,
 }
 
-pub fn paint(st: &Style, dark: bool) -> Painted {
+pub fn paint_in(st: &Style, pal: &Palette) -> Painted {
     let (mut f, mut b) = (st.fg, st.bg);
     if st.inverse {
         std::mem::swap(&mut f, &mut b);
     }
-    let mut fg = rgb_of(f, dark, !st.inverse || f != Col::Default);
+    let mut fg = rgb_in(f, pal, !st.inverse || f != Col::Default);
     if st.inverse && f == Col::Default {
-        fg = rgb_of(Col::Default, dark, false);
+        fg = rgb_in(Col::Default, pal, false);
     }
-    if st.bold {
+    if st.bold && pal.bright_bold {
         if let Col::Idx(i) = f {
-            if i < 8 && dark {
-                fg = rgb_of(Col::Idx(i + 8), dark, true);
+            if i < 8 {
+                fg = rgb_in(Col::Idx(i + 8), pal, true);
             }
         }
     }
     let bg = if b == Col::Default {
-        if st.inverse { Some(rgb_of(Col::Default, dark, true)) } else { None }
+        if st.inverse { Some(rgb_in(Col::Default, pal, true)) } else { None }
     } else {
-        Some(rgb_of(b, dark, false))
+        Some(rgb_in(b, pal, false))
     };
     if st.dim {
-        fg = blend(fg, bg.unwrap_or(rgb_of(Col::Default, dark, false)));
+        fg = blend(fg, bg.unwrap_or(pal.bg));
     }
     Painted { fg, bg }
 }

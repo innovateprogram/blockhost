@@ -1,4 +1,4 @@
-import { Theme, H1, H2, H3, Key, Small } from "theme.slint";
+import { Theme, H1, H2, H3, Key, Small, SelText } from "theme.slint";
 import { Button, Panel, Meter, StatusBlock, ErrorBox, RangeSeg } from "widgets.slint";
 import { Chart } from "views.slint";
 export { ChartPanel }
@@ -23,7 +23,7 @@ component Tile inherits Panel {
     }
 }
 
-component Big inherits Text {
+component Big inherits SelText {
     font-family: Theme.mono;
     font-weight: 700;
     font-size: 32px;
@@ -92,6 +92,7 @@ component ServerRow inherits Panel {
             min-width: 80px;
             alignment: center;
             Key {
+                enabled: false;
                 text: "STATE";
                 font-size: 10px;
             }
@@ -108,6 +109,7 @@ component ServerRow inherits Panel {
             min-width: 80px;
             alignment: center;
             Key {
+                enabled: false;
                 text: "PLAYERS";
                 font-size: 10px;
             }
@@ -124,6 +126,7 @@ component ServerRow inherits Panel {
             min-width: 80px;
             alignment: center;
             Key {
+                enabled: false;
                 text: "CPU";
                 font-size: 10px;
             }
@@ -140,6 +143,7 @@ component ServerRow inherits Panel {
             min-width: 80px;
             alignment: center;
             Key {
+                enabled: false;
                 text: "RAM";
                 font-size: 10px;
             }
@@ -208,7 +212,7 @@ component DiskTile inherits Tile {
 component NetLine inherits HorizontalLayout {
     in property <string> label;
     in property <string> value;
-    Text {
+    SelText {
         text: root.label;
         font-family: Theme.mono;
         font-weight: 700;
@@ -326,7 +330,7 @@ export component DashboardPage inherits VerticalLayout {
                 text: "Servers";
                 horizontal-stretch: 0;
             }
-            Text {
+            SelText {
                 text: Dash.running-text;
                 font-family: Theme.mono;
                 font-size: 12px;

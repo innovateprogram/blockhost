@@ -1,5 +1,6 @@
-import { Theme } from "theme.slint";
+import { Theme, SelText, SelWrap } from "theme.slint";
 import { ChartView, HoverInfo, Line } from "state.slint";
+import { Util, GridSel } from "widgets.slint";
 
 export component Chart inherits Rectangle {
     in property <ChartView> data;
@@ -197,6 +198,28 @@ export component LinesView inherits Rectangle {
     out property <int> cols: floor((self.width - 20px) / Theme.cell-w);
     out property <int> visible-rows: floor(self.height / line-h);
     property <int> count: lines.length;
+    property <int> ar;
+    property <int> ac;
+    property <int> er;
+    property <int> ec;
+    property <bool> sel;
+    property <bool> fwd: self.ar < self.er || (self.ar == self.er && self.ac <= self.ec);
+    property <int> r0: self.fwd ? self.ar : self.er;
+    property <int> c0: self.fwd ? self.ac : self.ec;
+    property <int> r1: self.fwd ? self.er : self.ar;
+    property <int> c1: self.fwd ? self.ec : self.ac;
+    property <bool> has-sel: self.sel && (self.r0 != self.r1 || self.c0 != self.c1);
+    function col-at(x: length) -> int {
+        return max(0, min(root.cols, round(x / Theme.cell-w)));
+    }
+    function row-at(y: length) -> int {
+        return max(0, min(root.lines.length - 1, floor(y / root.line-h)));
+    }
+    function copy() {
+        if (root.has-sel) {
+            Util.copy(Util.grid-text(root.lines, root.r0, root.c0, root.r1, root.c1));
+        }
+    }
     property <length> max-scroll: min(0px, fl.height - fl.content-height);
     function to-bottom() {
         fl.content-y = root.max-scroll;
@@ -213,6 +236,7 @@ export component LinesView inherits Rectangle {
     }
     clip: true;
     fl := Flickable {
+        mouse-drag-pan-enabled: false;
         x: 8px;
         y: 8px;
         width: parent.width - 20px;
@@ -248,6 +272,72 @@ export component LinesView inherits Rectangle {
                     background: s.fg;
                 }
             }
+        }
+        GridSel {
+            active: root.has-sel;
+            r0: root.r0;
+            c0: root.c0;
+            r1: root.r1;
+            c1: root.c1;
+            cols: root.cols;
+            cell-w: Theme.cell-w;
+            line-h: root.line-h;
+            tint: Theme.selection;
+        }
+        TouchArea {
+            width: fl.content-width;
+            height: max(fl.height, fl.content-height);
+            mouse-cursor: text;
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                    fs.focus();
+                    if (e.modifiers.shift && root.sel) {
+                        root.er = root.row-at(self.mouse-y);
+                        root.ec = root.col-at(self.mouse-x);
+                    } else {
+                        root.ar = root.row-at(self.mouse-y);
+                        root.ac = root.col-at(self.mouse-x);
+                        root.er = root.ar;
+                        root.ec = root.ac;
+                        root.sel = true;
+                    }
+                }
+                if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right && root.has-sel) {
+                    root.copy();
+                }
+            }
+            moved => {
+                if (self.pressed) {
+                    root.er = root.row-at(self.mouse-y);
+                    root.ec = root.col-at(self.mouse-x);
+                }
+            }
+            double-clicked => {
+                root.ar = root.row-at(self.mouse-y);
+                root.er = root.ar;
+                root.ac = Util.word-at(root.lines, root.ar, max(0, floor(self.mouse-x / Theme.cell-w)))[0];
+                root.ec = Util.word-at(root.lines, root.ar, max(0, floor(self.mouse-x / Theme.cell-w)))[1];
+                root.sel = true;
+            }
+        }
+    }
+    fs := FocusScope {
+        width: 0px;
+        height: 0px;
+        key-pressed(e) => {
+            if (e.modifiers.control && (e.text == "c" || e.text == "C")) {
+                root.copy();
+                return accept;
+            }
+            if (e.modifiers.control && (e.text == "a" || e.text == "A")) {
+                root.ar = 0;
+                root.ac = 0;
+                root.er = max(0, root.lines.length - 1);
+                root.ec = root.cols;
+                root.sel = root.lines.length > 0;
+                return accept;
+            }
+            return reject;
         }
     }
     if fl.content-height > fl.height: Rectangle {
@@ -297,7 +387,7 @@ export component JobLog inherits Rectangle {
             HorizontalLayout {
                 padding-left: 12px;
                 padding-right: 12px;
-                Text {
+                SelText {
                     text: root.title == "" ? "Working..." : root.title;
                     font-family: Theme.mono;
                     font-weight: 700;
@@ -306,7 +396,7 @@ export component JobLog inherits Rectangle {
                     vertical-alignment: center;
                     horizontal-stretch: 1;
                 }
-                Text {
+                SelText {
                     text: root.status.to-uppercase();
                     font-family: Theme.mono;
                     font-weight: 700;
@@ -325,11 +415,12 @@ export component JobLog inherits Rectangle {
             height: min(240px, lt.preferred-height + 24px);
             clip: true;
             jf := Flickable {
+                mouse-drag-pan-enabled: false;
                 x: 12px;
                 width: parent.width - 24px;
                 content-height: lt.preferred-height + 24px;
                 content-y: min(0px, self.height - self.content-height);
-                lt := Text {
+                lt := SelWrap {
                     y: 12px;
                     width: parent.width;
                     text: root.log == "" ? " " : root.log;

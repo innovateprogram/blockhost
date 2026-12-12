@@ -137,10 +137,14 @@ pub fn hover_info(h: Hover, dark: bool) -> HoverInfo {
 }
 
 pub fn line(l: &StyledLine, dark: bool) -> Line {
+    line_in(l, if dark { &text::DARK_PAL } else { &text::LIGHT_PAL })
+}
+
+fn line_in(l: &StyledLine, pal: &text::Palette) -> Line {
     let spans: Vec<Span> = l
         .iter()
         .map(|seg| {
-            let p = text::paint(&seg.style, dark);
+            let p = text::paint_in(&seg.style, pal);
             Span {
                 col: seg.col as i32,
                 text: seg.text.clone().into(),
@@ -242,19 +246,19 @@ pub fn pump(ui: &AppWindow, c: &C) {
         }
     });
     if c.term_dirty.swap(false, Ordering::SeqCst) {
-        let (lines, cx, cy, vis, off) = {
+        let (lines, cx, cy, vis, off, title, under) = {
             let t = c.term.lock().unwrap();
-            (t.screen.render(), t.screen.cx, t.screen.cy, t.screen.cursor_visible, t.screen.offset)
+            (t.screen.render(), t.screen.cx, t.screen.cy, t.screen.cursor_visible, t.screen.offset, t.screen.title.clone(), t.screen.char_at_cursor())
         };
         let force = TERM.with(|t| t.borrow().prev.len() != lines.len());
         TERM.with(|t| {
             let mut t = t.borrow_mut();
             if force || t.model.row_count() != lines.len() {
-                t.model.set_vec(lines.iter().map(|l| line(l, dark)).collect::<Vec<_>>());
+                t.model.set_vec(lines.iter().map(|l| line_in(l, &text::UBUNTU_PAL)).collect::<Vec<_>>());
             } else {
                 for (i, l) in lines.iter().enumerate() {
                     if !same(&t.prev[i], l) {
-                        t.model.set_row_data(i, line(l, dark));
+                        t.model.set_row_data(i, line_in(l, &text::UBUNTU_PAL));
                     }
                 }
             }
@@ -265,6 +269,8 @@ pub fn pump(ui: &AppWindow, c: &C) {
         tg.set_cursor_row(cy as i32);
         tg.set_cursor_visible(vis);
         tg.set_scrollback(off as i32);
+        tg.set_title(title.into());
+        tg.set_cursor_char(under.to_string().into());
     }
 }
 
