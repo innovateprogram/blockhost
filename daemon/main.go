@@ -37,7 +37,7 @@ import (
 	"blockhost/daemon/web"
 )
 
-var version = "0.5.1"
+var version = "0.5.2"
 
 func defaultDataDir() string {
 	if os.Geteuid() == 0 {
