@@ -19,6 +19,35 @@ import (
 	"blockhost/daemon/internal/runtimes"
 )
 
+func heapSizes(ramMB int) (initMB, maxMB int) {
+	overhead := ramMB * 12 / 100
+	if overhead < 384 {
+		overhead = 384
+	}
+	if overhead > 1536 {
+		overhead = 1536
+	}
+	maxMB = ramMB - overhead
+	if maxMB < 512 {
+		maxMB = 512
+	}
+	initMB = 1024
+	if initMB > maxMB {
+		initMB = maxMB
+	}
+	return initMB, maxMB
+}
+
+func jvmArgs(ramMB, javaMajor int) []string {
+	initMB, maxMB := heapSizes(ramMB)
+	args := []string{"-Xms" + strconv.Itoa(initMB) + "M", "-Xmx" + strconv.Itoa(maxMB) + "M"}
+	args = append(args, aikarFlags(ramMB)...)
+	if javaMajor >= 12 {
+		args = append(args, "-XX:G1PeriodicGCInterval=300000")
+	}
+	return args
+}
+
 func aikarFlags(ramMB int) []string {
 	newSize, maxNew, region, reserve, ihop := "30", "40", "8M", "20", "15"
 	if ramMB >= 12*1024 {
@@ -30,7 +59,6 @@ func aikarFlags(ramMB int) []string {
 		"-XX:MaxGCPauseMillis=200",
 		"-XX:+UnlockExperimentalVMOptions",
 		"-XX:+DisableExplicitGC",
-		"-XX:+AlwaysPreTouch",
 		"-XX:G1NewSizePercent=" + newSize,
 		"-XX:G1MaxNewSizePercent=" + maxNew,
 		"-XX:G1HeapRegionSize=" + region,

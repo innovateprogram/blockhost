@@ -26,6 +26,7 @@ type Spec struct {
 	Dir         string   `json:"dir"`
 	Socket      string   `json:"socket"`
 	StopTimeout int      `json:"stopTimeout"`
+	MemoryMB    int      `json:"memoryMB,omitempty"`
 }
 
 type Msg struct {

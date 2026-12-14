@@ -162,6 +162,13 @@ func (u *unitLauncher) start(id string, spec mcrun.Spec) error {
 		return err
 	}
 	systemctl("reset-failed", unitName(id))
+	if spec.MemoryMB > 0 {
+		high := strconv.Itoa(spec.MemoryMB) + "M"
+		max := strconv.Itoa(spec.MemoryMB+spec.MemoryMB/4) + "M"
+		if err := systemctl("set-property", "--runtime", unitName(id), "MemoryHigh="+high, "MemoryMax="+max); err != nil {
+			return fmt.Errorf("could not set the memory limit: %w", err)
+		}
+	}
 	return systemctl("start", unitName(id))
 }
 

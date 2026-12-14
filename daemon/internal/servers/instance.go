@@ -206,13 +206,11 @@ func (m *Manager) launch(in *Instance, gen int) {
 	if warn := m.ramWarning(in.cfg.RAMMB); warn != "" {
 		in.logf("Warning: %s", warn)
 	}
-	mem := strconv.Itoa(in.cfg.RAMMB) + "M"
-	args := []string{"-Xms" + mem, "-Xmx" + mem}
-	args = append(args, aikarFlags(in.cfg.RAMMB)...)
-	args = append(args, "-jar", "server.jar", "nogui")
+	args := append(jvmArgs(in.cfg.RAMMB, major), "-jar", "server.jar", "nogui")
 	id := in.cfg.ID
-	spec := mcrun.Spec{ID: id, Java: bin, Args: args, Dir: in.dir, Socket: m.launcher.socketPath(id), StopTimeout: 60}
-	in.logf("Starting %s %s with %d MB RAM (Java %d)", in.cfg.Type, in.cfg.Version, in.cfg.RAMMB, major)
+	spec := mcrun.Spec{ID: id, Java: bin, Args: args, Dir: in.dir, Socket: m.launcher.socketPath(id), StopTimeout: 60, MemoryMB: in.cfg.RAMMB}
+	_, heapMB := heapSizes(in.cfg.RAMMB)
+	in.logf("Starting %s %s with up to %d MB RAM, %d MB of it for the world (Java %d)", in.cfg.Type, in.cfg.Version, in.cfg.RAMMB, heapMB, major)
 	in.mu.Unlock()
 
 	conn, err := m.spawn(id, in.dir, spec)
