@@ -77,6 +77,18 @@ func TotalMemory() uint64 {
 	return 0
 }
 
+func Usage(dir string) (memPct, diskPct float64, ok bool) {
+	vm, err := mem.VirtualMemory()
+	if err != nil || vm.Total == 0 {
+		return 0, 0, false
+	}
+	du, err := disk.Usage(dir)
+	if err != nil {
+		return 0, 0, false
+	}
+	return float64(vm.Total-vm.Available) / float64(vm.Total) * 100, du.UsedPercent, true
+}
+
 func (s *Sampler) sample() {
 	h := s.Current()
 	if p, err := cpu.Percent(0, false); err == nil && len(p) > 0 {

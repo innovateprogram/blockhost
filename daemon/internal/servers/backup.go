@@ -171,12 +171,15 @@ func (m *Manager) StartBackup(id string) (*jobs.Job, error) {
 	return m.jobs.Start("backup", id, "Backup of "+in.Config().Name, func(j *jobs.Job) error {
 		defer in.endTask()
 		if err := m.runBackup(in, j.Log); err != nil {
+			m.backupFailed(in, err)
 			return err
 		}
 		if m.AfterBackup != nil {
 			if list, err := m.listBackups(id); err == nil && len(list) > 0 {
 				cfg := in.Config()
-				m.AfterBackup(m.ctx, cfg.ID, cfg.Name, filepath.Join(m.backupDir(cfg.ID), list[0].Name), j.Log)
+				if err := m.AfterBackup(m.ctx, cfg.ID, cfg.Name, filepath.Join(m.backupDir(cfg.ID), list[0].Name), j.Log); err != nil {
+					m.backupFailed(in, fmt.Errorf("the backup was made, but copying it failed: %w", err))
+				}
 			}
 		}
 		return nil

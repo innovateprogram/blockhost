@@ -35,7 +35,8 @@ var ErrNotFound = &Error{404, "server not found"}
 
 type Manager struct {
 	PublicName  func() string
-	AfterBackup func(ctx context.Context, id, name, file string, log func(string))
+	AfterBackup func(ctx context.Context, id, name, file string, log func(string)) error
+	OnEvent     func(kind, id, name, detail string)
 	ctx         context.Context
 	dataDir     string
 	store       *store.Store

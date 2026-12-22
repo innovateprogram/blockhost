@@ -22,6 +22,7 @@ import (
 	"blockhost/daemon/internal/java"
 	"blockhost/daemon/internal/jobs"
 	"blockhost/daemon/internal/mcrun"
+	"blockhost/daemon/internal/notify"
 	"blockhost/daemon/internal/offsite"
 	"blockhost/daemon/internal/runtimes"
 	"blockhost/daemon/internal/servers"
@@ -155,6 +156,17 @@ func main() {
 	off := offsite.New(dir)
 	mgr.AfterBackup = off.Copy
 
+	nt := notify.New(dir)
+	if fp := strings.ToLower(strings.ReplaceAll(fingerprint, ":", "")); len(fp) >= 16 {
+		nt.Host = fp[:16]
+	}
+	mgr.OnEvent = serverAlerts(nt)
+	go nt.Run(bg)
+	go nt.Watch(bg, time.Minute, func() (notify.Usage, bool) {
+		m, d, ok := stats.Usage(dir)
+		return notify.Usage{Mem: m, Disk: d}, ok
+	})
+
 	dd := ddns.New(dir)
 	dd.PublicIP = upnp.PublicIP
 	mgr.PublicName = dd.Address
@@ -169,6 +181,7 @@ func main() {
 		{Asset: "blockhost-ui-linux-amd64", Path: "/usr/bin/blockhost-ui", After: system.RestartUIIfRunning},
 	}
 	up.Restart = system.RestartDaemon
+	up.OnNew = nt.NewVersion
 	go up.Run(bg)
 	if up.CanRun() {
 		sr := setup.New(dir, setup.Steps)
@@ -179,6 +192,7 @@ func main() {
 	a := &api.API{
 		DDNS:        dd,
 		Offsite:     off,
+		Notify:      nt,
 		Tasks:       tm,
 		Updater:     up,
 		Version:     version,

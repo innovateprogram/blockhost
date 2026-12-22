@@ -20,6 +20,7 @@ import (
 	"blockhost/daemon/internal/ddns"
 	"blockhost/daemon/internal/files"
 	"blockhost/daemon/internal/jobs"
+	"blockhost/daemon/internal/notify"
 	"blockhost/daemon/internal/offsite"
 	"blockhost/daemon/internal/servers"
 	"blockhost/daemon/internal/stats"
@@ -32,6 +33,7 @@ import (
 type API struct {
 	DDNS        *ddns.Service
 	Offsite     *offsite.Service
+	Notify      *notify.Service
 	Tasks       *tasks.Manager
 	Updater     *update.Updater
 	Version     string
@@ -94,6 +96,9 @@ func (a *API) Handler() http.Handler {
 	priv("GET /api/system/offsite", a.getOffsite)
 	priv("PUT /api/system/offsite", a.setOffsite)
 	priv("POST /api/system/offsite/test", a.testOffsite)
+	priv("GET /api/system/notify", a.getNotify)
+	priv("PUT /api/system/notify", a.setNotify)
+	priv("POST /api/system/notify/test", a.testNotify)
 	priv("GET /api/system/ddns", a.getDDNS)
 	priv("PUT /api/system/ddns", a.setDDNS)
 	priv("POST /api/system/ddns/update", a.updateDDNS)

@@ -185,6 +185,7 @@ func (m *Manager) launch(in *Instance, gen int) {
 		in.lastError = err.Error()
 		in.logf("Could not start: %s", err)
 		in.setState(StateCrashed)
+		in.emit(EventCrashed, in.lastError)
 	}
 	if err != nil {
 		fail(err)
@@ -273,6 +274,7 @@ func (m *Manager) attachLocked(in *Instance, conn net.Conn, fresh bool) {
 			in.lastError = "the server process did not respond"
 			in.logf("Could not start: %s", in.lastError)
 			in.setState(StateCrashed)
+			in.emit(EventCrashed, in.lastError)
 		}
 		return
 	}
@@ -309,10 +311,16 @@ func (m *Manager) readLink(in *Instance, l *link, dec *json.Decoder) {
 		switch msg.Type {
 		case "line":
 			in.console.Line(msg.Data)
+			if who := joinedPlayer(msg.Data); who != "" {
+				in.mu.Lock()
+				in.emit(EventJoined, who)
+				in.mu.Unlock()
+			}
 		case "done":
 			in.mu.Lock()
 			if in.state == StateStarting {
 				in.setState(StateRunning)
+				in.emit(EventStarted, "")
 			}
 			in.mu.Unlock()
 		case "exit":
@@ -336,6 +344,9 @@ func (m *Manager) readLink(in *Instance, l *link, dec *json.Decoder) {
 	if in.stopReq {
 		in.logf("Server stopped.")
 		in.setState(StateStopped)
+		if !in.restartPending {
+			in.emit(EventStopped, "")
+		}
 	} else {
 		msg := fmt.Sprintf("Server exited unexpectedly (exit code %d)", code)
 		if !gotExit {
@@ -347,6 +358,7 @@ func (m *Manager) readLink(in *Instance, l *link, dec *json.Decoder) {
 		in.lastError = msg
 		in.logf("%s", msg)
 		in.setState(StateCrashed)
+		in.emit(EventCrashed, msg)
 	}
 	close(exited)
 }

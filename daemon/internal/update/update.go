@@ -63,6 +63,7 @@ type Updater struct {
 	CanRun  func() bool
 	Restart func()
 	Setup   func() setup.Status
+	OnNew   func(version string)
 }
 
 type saved struct {
@@ -206,7 +207,9 @@ func (u *Updater) Run(ctx context.Context) {
 			return
 		case <-t.C:
 		}
-		u.Check(ctx)
+		if st := u.Check(ctx); st.Available && st.Latest != nil && u.OnNew != nil {
+			u.OnNew(st.Latest.Version)
+		}
 		t.Reset(6 * time.Hour)
 	}
 }

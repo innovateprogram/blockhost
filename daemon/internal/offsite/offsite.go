@@ -254,10 +254,10 @@ func folderName(name, id string) string {
 
 var backupRe = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}\.zip$`)
 
-func (s *Service) Copy(ctx context.Context, serverID, serverName, file string, log func(string)) {
+func (s *Service) Copy(ctx context.Context, serverID, serverName, file string, log func(string)) error {
 	c := s.config()
 	if c.Kind == "off" {
-		return
+		return nil
 	}
 	if c.Kind == "share" {
 		log("Copying the backup to " + strings.ReplaceAll(c.Share, "/", `\`) + "...")
@@ -288,6 +288,7 @@ func (s *Service) Copy(ctx context.Context, serverID, serverName, file string, l
 	}
 	s.saveLocked()
 	s.mu.Unlock()
+	return err
 }
 
 func copyFile(ctx context.Context, src, dst string) error {
