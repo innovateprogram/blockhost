@@ -112,15 +112,62 @@ final class ScreenTests: XCTestCase {
         XCTAssertEqual(app.state, .runningForeground, "the app is not open")
     }
 
+    func open(_ link: String) {
+        XCUIDevice.shared.system.open(URL(string: link)!)
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"]
+        if allow.waitForExistence(timeout: 3) { allow.tap() }
+        sleep(4)
+    }
+
+    func appears(_ names: [String]) -> Bool {
+        let wanted = NSPredicate(format: "identifier IN %@ OR label IN %@", names, names)
+        return app.descendants(matching: .any).matching(wanted).firstMatch.waitForExistence(timeout: 10)
+    }
+
+    var host: String { ProcessInfo.processInfo.environment["HOST"] ?? "" }
+    var server: String { ProcessInfo.processInfo.environment["SERVER"] ?? "none" }
+
     func test4Link() {
         app.launch()
         sleep(6)
-        XCUIDevice.shared.system.open(URL(string: ProcessInfo.processInfo.environment["LINK"] ?? "blockhost://tasks")!)
-        sleep(3)
-        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"]
-        if allow.exists { allow.tap() }
-        sleep(4)
+        open("blockhost://server/\(server)?host=\(host)")
         shot("30-link")
+        XCTAssertEqual(app.state, .runningForeground, "the app is not open")
+    }
+
+    func test5Files() {
+        app.launch()
+        sleep(6)
+        open("blockhost://server/\(server)/files?host=\(host)")
+        shot("40-files")
+        at(300, 404).tap()
+        XCTAssertTrue(appears(["Cancel", "Recents", "Browse"]), "the file picker did not open")
+        shot("41-file-picker")
+        app.terminate()
+        app.launch()
+        sleep(6)
+        open("blockhost://server/\(server)/files?host=\(host)")
+        at(352, 467).tap()
+        sleep(1)
+        shot("42-file-buttons")
+        at(214, 511).tap()
+        XCTAssertTrue(appears(["ActivityListView", "UIActivityContentView", "Save to Files", "Copy"]), "the share sheet did not open")
+        shot("43-share-sheet")
+        XCTAssertEqual(app.state, .runningForeground, "the app is not open")
+    }
+
+    func test6Alerts() {
+        app.launch()
+        sleep(6)
+        tab(3)
+        at(346, 344).tap()
+        sleep(4)
+        shot("50-alerts-on")
+        for y in [745.0, 762.0] {
+            at(100, y).tap()
+            sleep(3)
+        }
+        shot("51-alerts-tested")
         XCTAssertEqual(app.state, .runningForeground, "the app is not open")
     }
 }

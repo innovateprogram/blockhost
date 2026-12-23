@@ -20,6 +20,13 @@ post() { curl -s -A "BlockHost app" -H "Content-Type: application/json" "$@"; }
 post -d "{\"password\":\"$password\",\"hostname\":\"testserver\",\"timezone\":\"UTC\",\"code\":\"\"}" http://127.0.0.1:8080/api/setup > /dev/null
 pair="$(post -d "{\"password\":\"$password\",\"name\":\"Simulator\"}" http://127.0.0.1:8080/api/auth/pair)"
 token="$(printf '%s' "$pair" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')"
+auth="Authorization: Bearer $token"
+server="$(post -H "$auth" -d '{"name":"Survival","type":"vanilla","version":"1.21.8","ramMB":1024,"port":25565,"eula":true}' http://127.0.0.1:8080/api/servers | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
+echo "test file" > "$work/data/servers/$server/aaa.txt"
+python3 "$here/fake-ntfy.py" 9099 "$shots/alerts-received.log" &
+ntfy=$!
+trap 'kill $daemon $ntfy 2>/dev/null' EXIT
+post -X PUT -H "$auth" -d '{"server":"http://127.0.0.1:9099"}' http://127.0.0.1:8080/api/system/notify
 print="$(openssl s_client -connect 127.0.0.1:8443 < /dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256 | sed 's/.*=//')"
 short="$(printf '%s' "$print" | tr -d ':' | tr 'A-F' 'a-f' | cut -c1-16)"
 
@@ -52,7 +59,7 @@ xcodebuild build-for-testing -quiet -project BlockHostTests.xcodeproj -scheme Sc
 
 status=0
 run() {
-  TEST_RUNNER_SHOTS="$shots" TEST_RUNNER_LINK="blockhost://server/none?host=$short" \
+  TEST_RUNNER_SHOTS="$shots" TEST_RUNNER_HOST="$short" TEST_RUNNER_SERVER="$server" \
     xcodebuild test-without-building -project BlockHostTests.xcodeproj -scheme ScreenTests -destination "id=$device" -derivedDataPath "$work/dd" \
     "$@" > "$work/test.log" 2>&1 || status=1
   grep -E "error:|Test Case.*(passed|failed)" "$work/test.log"
@@ -66,12 +73,19 @@ mkdir -p "$data"
 cat > "$data/servers.json" <<JSON
 {"servers":[{"id":"127.0.0.1:8443","name":"testserver","address":"127.0.0.1:8443","fingerprint":"$print","token":"$token"}],"last":"127.0.0.1:8443","theme":""}
 JSON
-run -only-testing:ScreenTests/ScreenTests/test2Screens -only-testing:ScreenTests/ScreenTests/test3Light -only-testing:ScreenTests/ScreenTests/test4Link
+run -only-testing:ScreenTests/ScreenTests/test2Screens -only-testing:ScreenTests/ScreenTests/test3Light -only-testing:ScreenTests/ScreenTests/test4Link \
+  -only-testing:ScreenTests/ScreenTests/test5Files -only-testing:ScreenTests/ScreenTests/test6Alerts
 
 if [ -e "$work/home/proof" ]; then
   echo "touch, keyboard, TLS and terminal work in the simulator"
 else
   echo "error: the terminal command typed in the app never reached the server"
+  status=1
+fi
+if grep -q '"topic"' "$shots/alerts-received.log"; then
+  echo "an alert sent from the app reached the fake ntfy server"
+else
+  echo "error: the test alert never arrived"
   status=1
 fi
 find ~/Library/Logs/DiagnosticReports -name 'BlockHost*' -newer "$work/data" -exec cp {} "$shots/" \; 2>/dev/null
