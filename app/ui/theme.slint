@@ -9,6 +9,12 @@ import "../fonts/UbuntuMono-Bold.ttf";
 
 export global Theme {
     in-out property <bool> dark: true;
+    in-out property <bool> phone;
+    in-out property <int> text-taps;
+    in-out property <length> inset-top;
+    in-out property <length> inset-bottom;
+    in-out property <length> inset-left;
+    in-out property <length> inset-right;
     out property <color> bg: dark ? #121212 : #f2f2f0;
     out property <color> surface: dark ? #1c1c1c : #ffffff;
     out property <color> surface-2: dark ? #242424 : #f7f7f5;
@@ -43,6 +49,11 @@ export component SelText inherits TextInput {
     text-cursor-width: 0px;
     selection-background-color: Theme.selection;
     selection-foreground-color: self.color;
+    cursor-position-changed => {
+        if (Theme.phone && self.anchor-position-byte-offset != self.cursor-position-byte-offset) {
+            Theme.text-taps += 1;
+        }
+    }
 }
 
 export component SelWrap inherits SelText {
@@ -53,7 +64,7 @@ export component SelWrap inherits SelText {
 export component H1 inherits Text {
     font-family: Theme.mono;
     font-weight: 700;
-    font-size: 24px;
+    font-size: Theme.phone ? 20px : 24px;
     letter-spacing: -0.24px;
     color: Theme.text;
     overflow: elide;

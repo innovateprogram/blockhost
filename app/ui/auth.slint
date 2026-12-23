@@ -12,8 +12,8 @@ component Card inherits Panel {
         x: 2px;
         y: 2px;
         width: parent.width - 4px;
-        padding: 30px;
-        spacing: 20px;
+        padding: Theme.phone ? 18px : 30px;
+        spacing: Theme.phone ? 16px : 20px;
         @children
     }
 }
@@ -26,7 +26,7 @@ component Centered inherits Rectangle {
             width: parent.width;
             min-height: root.height;
             alignment: center;
-            padding: 24px;
+            padding: Theme.phone ? 12px : 24px;
             spacing: 24px;
             @children
         }
@@ -143,7 +143,9 @@ export component AuthScreen inherits Centered {
                             Auth.submit();
                         }
                         init => {
-                            self.focus-input();
+                            if (!Theme.phone) {
+                                self.focus-input();
+                            }
                         }
                     }
                 }
@@ -340,15 +342,15 @@ export component ConnectScreen inherits Centered {
                 text: "Connect to a server";
             }
             Small {
-                text: "BlockHost servers on your network show up here. You can also type the address shown on the server's screen.";
+                text: Theme.phone ? "Type the address shown on the server's screen. It is also under Settings > About in the BlockHost app on your PC. The first time, be on the same Wi-Fi as the server and tap Allow when your iPhone asks about the local network." : "BlockHost servers on your network show up here. You can also type the address shown on the server's screen.";
             }
-            HorizontalLayout {
+            if !Theme.phone || Connect.hosts.length > 0: HorizontalLayout {
                 spacing: 12px;
                 H2 {
                     text: "SERVERS";
                     horizontal-stretch: 1;
                 }
-                Button {
+                if !Theme.phone: Button {
                     text: Connect.scanning ? "Searching..." : "Search again";
                     small: true;
                     enabled: !Connect.scanning;
@@ -357,7 +359,7 @@ export component ConnectScreen inherits Centered {
                     }
                 }
             }
-            if Connect.hosts.length == 0: Rectangle {
+            if Connect.hosts.length == 0 && !Theme.phone: Rectangle {
                 height: 72px;
                 border-width: 2px;
                 border-color: Theme.border;
@@ -434,7 +436,27 @@ export component ConnectScreen inherits Centered {
                     }
                 }
             }
-            Field {
+            if Theme.phone: Field {
+                label: "Address";
+                TextField {
+                    text <=> Connect.address;
+                    placeholder: "192.168.1.20";
+                    mono: true;
+                    accepted => {
+                        Connect.connect-address();
+                    }
+                }
+            }
+            if Theme.phone: Button {
+                text: Connect.busy ? "Connecting..." : "Connect";
+                primary: true;
+                stretch: true;
+                enabled: !Connect.busy && Connect.address != "";
+                clicked => {
+                    Connect.connect-address();
+                }
+            }
+            if !Theme.phone: Field {
                 label: "Address";
                 HorizontalLayout {
                     spacing: 8px;
@@ -459,7 +481,7 @@ export component ConnectScreen inherits Centered {
             if Connect.error != "": ErrorBox {
                 text: Connect.error;
             }
-            if Upd.app-supported && Upd.app-latest != "": HorizontalLayout {
+            if Upd.app-supported && Upd.app-latest != "" && !Theme.phone: HorizontalLayout {
                 spacing: 12px;
                 SelWrap {
                     text: "BlockHost app " + Upd.app-latest + " is available.";

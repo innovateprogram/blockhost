@@ -4,7 +4,7 @@ import { Tasks } from "state.slint";
 
 component TaskCard inherits Panel {
     in property <int> index;
-    property <length> pad: 20px;
+    property <length> pad: Theme.phone ? 12px : 20px;
     height: col.preferred-height + 4px;
     col := VerticalLayout {
         x: 2px;
@@ -84,7 +84,7 @@ component TaskCard inherits Panel {
                 }
             }
             if Tasks.items[root.index].has-log: Button {
-                text: Tasks.items[root.index].log-open ? "Hide log" : "Log";
+                text: Tasks.items[root.index].log-open && !Theme.phone ? "Hide log" : "Log";
                 small: true;
                 clicked => {
                     Tasks.toggle-log(Tasks.items[root.index].id);
@@ -126,7 +126,7 @@ export component TasksPage inherits VerticalLayout {
     HorizontalLayout {
         spacing: 16px;
         H1 {
-            text: "Scheduled tasks";
+            text: Theme.phone ? "Tasks" : "Scheduled tasks";
             horizontal-stretch: 1;
             vertical-alignment: center;
         }
@@ -174,8 +174,10 @@ component StepRow inherits Rectangle {
     in property <int> index;
     border-width: 2px;
     border-color: Theme.border;
-    height: row.preferred-height + 4px;
+    property <int> fields: 1 + (Tasks.steps[root.index].needs-server ? 1 : 0) + (Tasks.steps[root.index].has-text ? 1 : 0) + (Tasks.steps[root.index].is-wait ? 1 : 0);
+    height: Theme.phone ? 58px + self.fields * 48px : row.preferred-height + 4px;
     row := HorizontalLayout {
+        visible: !Theme.phone;
         x: 2px;
         y: 2px;
         width: parent.width - 4px;
@@ -265,6 +267,98 @@ component StepRow inherits Rectangle {
             }
         }
     }
+    if Theme.phone: VerticalLayout {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        height: parent.height - 4px;
+        padding: 8px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 6px;
+            SelText {
+                text: root.index + 1;
+                font-family: Theme.mono;
+                color: Theme.muted;
+                width: 20px;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            Button {
+                text: "↑";
+                small: true;
+                enabled: root.index > 0;
+                clicked => {
+                    Tasks.move-step(root.index, -1);
+                }
+            }
+            Button {
+                text: "↓";
+                small: true;
+                enabled: root.index < Tasks.steps.length - 1;
+                clicked => {
+                    Tasks.move-step(root.index, 1);
+                }
+            }
+            Button {
+                text: "✕";
+                small: true;
+                danger: true;
+                clicked => {
+                    Tasks.remove-step(root.index);
+                }
+            }
+        }
+        Select {
+            compact: true;
+            options: Tasks.kind-labels;
+            current-index: Tasks.steps[root.index].kind;
+            selected(k) => {
+                Tasks.set-step-kind(root.index, k);
+            }
+        }
+        if Tasks.steps[root.index].needs-server: Select {
+            compact: true;
+            options: Tasks.server-names;
+            empty-text: "No servers";
+            current-index: Tasks.steps[root.index].server;
+            selected(s) => {
+                Tasks.set-step-server(root.index, s);
+            }
+        }
+        if Tasks.steps[root.index].has-text: TextField {
+            horizontal-stretch: 1;
+            compact: true;
+            mono: true;
+            text: Tasks.steps[root.index].command;
+            placeholder: Tasks.steps[root.index].placeholder;
+            edited(t) => {
+                Tasks.set-step-command(root.index, t);
+            }
+        }
+        if Tasks.steps[root.index].is-wait: HorizontalLayout {
+            spacing: 8px;
+            horizontal-stretch: 1;
+            TextField {
+                width: 100px;
+                compact: true;
+                mono: true;
+                text: Tasks.steps[root.index].seconds;
+                edited(t) => {
+                    Tasks.set-step-seconds(root.index, t);
+                }
+            }
+            Small {
+                text: "seconds";
+                vertical-alignment: center;
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+        }
+    }
 }
 
 export component TaskEditor inherits Modal {
@@ -292,7 +386,7 @@ export component TaskEditor inherits Modal {
                 HorizontalLayout {
                     alignment: start;
                     ChoiceSeg {
-                        labels: ["At a time", "Repeat", "Only by hand"];
+                        labels: Theme.phone ? ["At a time", "Repeat", "By hand"] : ["At a time", "Repeat", "Only by hand"];
                         current: Tasks.sched;
                         select(i) => {
                             Tasks.sched = i;
@@ -300,7 +394,41 @@ export component TaskEditor inherits Modal {
                     }
                 }
             }
-            if Tasks.sched == 0: HorizontalLayout {
+            if Tasks.sched == 0 && Theme.phone: Field {
+                label: "Time (HH:MM)";
+                TextField {
+                    text <=> Tasks.time;
+                    mono: true;
+                    placeholder: "04:00";
+                }
+            }
+            if Tasks.sched == 0 && Theme.phone: Field {
+                label: "Days (none picked = every day)";
+                HorizontalLayout {
+                    spacing: 4px;
+                    for d[i] in ["S", "M", "T", "W", "T", "F", "S"]: Rectangle {
+                        horizontal-stretch: 1;
+                        preferred-width: 1px;
+                        height: 42px;
+                        background: Tasks.days[i] ? Theme.accent : Theme.bg;
+                        border-width: 2px;
+                        border-color: Tasks.days[i] ? Theme.accent : Theme.border-strong;
+                        Text {
+                            text: d;
+                            font-family: Theme.mono;
+                            font-weight: 700;
+                            font-size: 13px;
+                            color: Tasks.days[i] ? Theme.accent-text : Theme.text;
+                        }
+                        TouchArea {
+                            clicked => {
+                                Tasks.toggle-day(i);
+                            }
+                        }
+                    }
+                }
+            }
+            if Tasks.sched == 0 && !Theme.phone: HorizontalLayout {
                 spacing: 16px;
                 alignment: start;
                 Field {

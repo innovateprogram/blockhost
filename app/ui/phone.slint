@@ -1,0 +1,729 @@
+import { Theme, H2, Small, SelText, SelWrap, FieldLabel } from "theme.slint";
+import { Button, Brand, Toggle, Field, TextField, ErrorBox, OkText, ChoiceSeg, Divider } from "widgets.slint";
+import { Section } from "backups.slint";
+import { Shell, Alerts, Route, Upd, Term, Ts, Msg } from "state.slint";
+
+export component PhoneTopBar inherits Rectangle {
+    height: 50px;
+    background: Theme.surface;
+    Rectangle {
+        y: parent.height - 2px;
+        height: 2px;
+        background: Theme.border;
+    }
+    HorizontalLayout {
+        height: 48px;
+        padding-left: 16px;
+        padding-right: 8px;
+        spacing: 12px;
+        Rectangle {
+            width: br.preferred-width;
+            br := Brand {
+                font-size: 14px;
+            }
+            TouchArea {
+                clicked => {
+                    Shell.navigate("dashboard");
+                }
+            }
+        }
+        if Shell.offline: Rectangle {
+            horizontal-stretch: 1;
+            Rectangle {
+                x: parent.width - self.width;
+                background: Theme.danger;
+                width: ot.preferred-width + 14px;
+                height: ot.preferred-height + 8px;
+                ot := Text {
+                    text: Route.busy ? "RECONNECTING" : "OFFLINE";
+                    font-family: Theme.mono;
+                    font-weight: 700;
+                    font-size: 11px;
+                    color: #ffffff;
+                }
+            }
+        }
+        if !Shell.offline: Text {
+            text: Shell.hostname + (Route.label == "" ? "" : " · " + Route.label);
+            font-family: Theme.mono;
+            font-size: 11px;
+            color: Theme.muted;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Switch";
+                small: true;
+                ghost: true;
+                clicked => {
+                    Shell.switch-server();
+                }
+            }
+        }
+    }
+}
+
+component TabIcon inherits Path {
+    in property <color> tone;
+    width: 22px;
+    height: 22px;
+    viewbox-width: 22;
+    viewbox-height: 22;
+    fill: transparent;
+    stroke: root.tone;
+    stroke-width: 2px;
+}
+
+component TabItem inherits Rectangle {
+    in property <string> label;
+    in property <string> icon;
+    in property <bool> active;
+    in property <string> target;
+    property <color> tone: root.active ? Theme.accent : Theme.muted;
+    horizontal-stretch: 1;
+    preferred-width: 1px;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => {
+        Shell.navigate(root.target);
+    }
+    Rectangle {
+        y: 0;
+        height: 2px;
+        background: root.active ? Theme.accent : transparent;
+    }
+    TabIcon {
+        y: 9px;
+        tone: root.tone;
+        commands: root.icon;
+    }
+    Text {
+        y: 34px;
+        text: root.label.to-uppercase();
+        font-family: Theme.mono;
+        font-weight: 700;
+        font-size: 10px;
+        letter-spacing: 0.4px;
+        color: root.active ? Theme.text : Theme.muted;
+    }
+    TouchArea {
+        clicked => {
+            Shell.navigate(root.target);
+        }
+    }
+}
+
+export component PhoneTabBar inherits Rectangle {
+    height: 52px + Theme.inset-bottom;
+    background: Theme.surface;
+    Rectangle {
+        y: 0;
+        height: 2px;
+        background: Theme.border;
+    }
+    HorizontalLayout {
+        y: 0;
+        height: 52px;
+        TabItem {
+            label: "Servers";
+            target: "dashboard";
+            active: Shell.page == "dashboard" || Shell.page == "new" || Shell.page == "server";
+            icon: "M 3 3 L 19 3 L 19 9.5 L 3 9.5 Z M 3 12.5 L 19 12.5 L 19 19 L 3 19 Z M 6 6.2 L 8 6.2 M 6 15.8 L 8 15.8";
+        }
+        TabItem {
+            label: "Tasks";
+            target: "tasks";
+            active: Shell.page == "tasks";
+            icon: "M 3 3 L 19 3 L 19 19 L 3 19 Z M 11 6.5 L 11 11.5 L 15 11.5";
+        }
+        TabItem {
+            label: "Terminal";
+            target: "terminal";
+            active: Shell.page == "terminal";
+            icon: "M 3 3 L 19 3 L 19 19 L 3 19 Z M 6.5 7.5 L 10 11 L 6.5 14.5 M 11.5 14.5 L 15.5 14.5";
+        }
+        TabItem {
+            label: "Settings";
+            target: "settings";
+            active: Shell.page == "settings";
+            icon: "M 3 5.5 L 19 5.5 M 3 11 L 19 11 M 3 16.5 L 19 16.5 M 7 3 L 7 8 M 14 8.5 L 14 13.5 M 9 14 L 9 19";
+        }
+    }
+}
+
+export component BarButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    in property <bool> dark;
+    callback clicked();
+    min-width: max(38px, bt.preferred-width + 20px);
+    preferred-width: self.min-width;
+    height: 36px;
+    background: root.on ? Theme.accent : ta.pressed ? (root.dark ? #ffffff38 : Theme.border-strong) : root.dark ? #ffffff14 : Theme.surface-2;
+    border-width: root.dark ? 0px : 1px;
+    border-color: Theme.border-strong;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => {
+        root.clicked();
+    }
+    bt := Text {
+        text: root.text;
+        font-family: Theme.mono;
+        font-weight: 700;
+        font-size: 12px;
+        color: root.on ? Theme.accent-text : root.dark ? #f0f0f0 : Theme.text;
+    }
+    ta := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component EditBar inherits Rectangle {
+    in property <bool> typing;
+    callback done();
+    height: 46px;
+    background: Theme.surface;
+    Rectangle {
+        y: 0;
+        height: 2px;
+        background: Theme.border;
+    }
+    TouchArea { }
+    HorizontalLayout {
+        y: 2px;
+        height: 44px;
+        padding: 4px;
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 6px;
+        BarButton {
+            text: "Copy";
+            clicked => {
+                Shell.edit("copy");
+            }
+        }
+        if root.typing: BarButton {
+            text: "Paste";
+            clicked => {
+                Shell.edit("paste");
+            }
+        }
+        BarButton {
+            text: "Select all";
+            clicked => {
+                Shell.edit("all");
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+        BarButton {
+            text: root.typing ? "Done" : "Close";
+            clicked => {
+                root.done();
+            }
+        }
+    }
+}
+
+component Note inherits VerticalLayout {
+    in property <Msg> m;
+    if root.m.text != "" && root.m.ok: OkText {
+        text: root.m.text;
+    }
+    if root.m.text != "" && !root.m.ok: ErrorBox {
+        text: root.m.text;
+    }
+}
+
+component Row inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> desc;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    spacing: 14px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 2px;
+        Text {
+            text: root.title;
+            font-weight: 700;
+            font-size: 14px;
+            color: Theme.text;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.desc;
+            font-size: 13px;
+            color: Theme.muted;
+            wrap: word-wrap;
+        }
+    }
+    VerticalLayout {
+        alignment: start;
+        Toggle {
+            checked: root.checked;
+            enabled: root.enabled;
+            label: root.title;
+            toggled(v) => {
+                root.toggled(v);
+            }
+        }
+    }
+}
+
+component Step inherits HorizontalLayout {
+    in property <string> n;
+    in property <string> text;
+    spacing: 10px;
+    VerticalLayout {
+        alignment: start;
+        Rectangle {
+            width: 22px;
+            height: 22px;
+            background: Theme.accent;
+            Text {
+                text: root.n;
+                font-family: Theme.mono;
+                font-weight: 700;
+                font-size: 12px;
+                color: Theme.accent-text;
+            }
+        }
+    }
+    Text {
+        text: root.text;
+        font-size: 13px;
+        color: Theme.text;
+        wrap: word-wrap;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+    }
+}
+
+export component AlertsSection inherits Section {
+    H2 {
+        text: "PHONE ALERTS";
+    }
+    if Alerts.unsupported: Small {
+        text: "This server's BlockHost is too old to send alerts. Update BlockHost on the server, then come back here.";
+    }
+    if !Alerts.unsupported: Row {
+        title: "Send alerts to my phone";
+        desc: "Works on any network, even when this app is closed. Alerts arrive through the free ntfy app and also reach an Apple Watch.";
+        checked: Alerts.enabled;
+        enabled: Alerts.loaded && !Alerts.busy;
+        toggled(v) => {
+            Alerts.set-enabled(v);
+        }
+    }
+    if Alerts.enabled: VerticalLayout {
+        spacing: 12px;
+        Step {
+            n: "1";
+            text: "Install ntfy from the App Store, open it and allow notifications.";
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                text: "Get ntfy";
+                small: true;
+                clicked => {
+                    Alerts.get-app();
+                }
+            }
+        }
+        Step {
+            n: "2";
+            text: "Copy your private channel name.";
+        }
+        Rectangle {
+            border-width: 2px;
+            border-color: Theme.accent;
+            height: tl.preferred-height + 20px;
+            tl := Text {
+                x: 12px;
+                width: parent.width - 24px;
+                text: Alerts.topic;
+                font-family: Theme.mono;
+                font-size: 12px;
+                color: Theme.text;
+                wrap: char-wrap;
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                text: "Copy channel name";
+                small: true;
+                primary: true;
+                clicked => {
+                    Alerts.copy-topic();
+                }
+            }
+        }
+        Step {
+            n: "3";
+            text: "In ntfy, tap +, paste the name as the topic" + (Alerts.own-server == "" ? "" : ", turn on \"Use another server\" and enter " + Alerts.own-server) + ", then tap Subscribe.";
+        }
+        Step {
+            n: "4";
+            text: "Come back here and send a test.";
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                text: Alerts.busy ? "Please wait..." : "Send test alert";
+                enabled: !Alerts.busy;
+                clicked => {
+                    Alerts.test();
+                }
+            }
+        }
+    }
+    Note {
+        m: Alerts.msg;
+    }
+    if Alerts.error != "": ErrorBox {
+        text: "The last alert could not be sent: " + Alerts.error;
+    }
+    if Alerts.enabled && Alerts.sent != "": Small {
+        text: Alerts.sent;
+    }
+    if Alerts.enabled: VerticalLayout {
+        spacing: 14px;
+        FieldLabel {
+            text: "ALERT ME WHEN";
+        }
+        for k in Alerts.kinds: Row {
+            title: k.name;
+            desc: k.help;
+            checked: k.on;
+            enabled: !Alerts.busy;
+            toggled(v) => {
+                Alerts.set-kind(k.id, v);
+            }
+        }
+    }
+    if Alerts.enabled: VerticalLayout {
+        spacing: 12px;
+        FieldLabel {
+            text: "ADVANCED";
+        }
+        Small {
+            text: "Alerts pass through ntfy.sh. Anyone who knows the channel name can read them, so keep it private. If it leaks, make a new one and subscribe again.";
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                text: "New channel name";
+                small: true;
+                enabled: !Alerts.busy;
+                clicked => {
+                    Alerts.new-topic();
+                }
+            }
+        }
+        Field {
+            label: "Your own ntfy server (optional)";
+            hint: "Leave empty to use ntfy.sh. Your own server needs upstream-base-url set to https://ntfy.sh, or alerts reach an iPhone late.";
+            HorizontalLayout {
+                spacing: 8px;
+                TextField {
+                    text <=> Alerts.server-input;
+                    placeholder: "https://ntfy.example.com";
+                    mono: true;
+                }
+                Button {
+                    text: "Save";
+                    enabled: !Alerts.busy && Alerts.server-input != Alerts.own-server;
+                    clicked => {
+                        Alerts.save-server();
+                    }
+                }
+            }
+        }
+    }
+}
+
+component RouteRow inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> address;
+    in property <string> empty;
+    in property <bool> active;
+    spacing: 12px;
+    Rectangle {
+        width: 12px;
+        height: 12px;
+        y: (parent.height - 12px) / 2;
+        background: root.active ? Theme.accent : transparent;
+        border-width: 2px;
+        border-color: root.active ? Theme.accent : Theme.muted;
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 2px;
+        Text {
+            text: root.name + (root.active ? "  ·  IN USE" : "");
+            font-family: Theme.mono;
+            font-weight: 700;
+            font-size: 11px;
+            color: root.active ? Theme.accent : Theme.muted;
+        }
+        SelWrap {
+            text: root.address == "" ? root.empty : root.address;
+            font-family: root.address == "" ? Theme.body : Theme.mono;
+            font-size: 13px;
+            color: root.address == "" ? Theme.muted : Theme.text;
+            wrap: word-wrap;
+        }
+    }
+}
+
+export component RouteSection inherits Section {
+    H2 {
+        text: "USING BLOCKHOST ANYWHERE";
+    }
+    Small {
+        text: "The app tries these addresses by itself and uses the one that answers, so it keeps working when you leave home.";
+    }
+    RouteRow {
+        name: "AT HOME";
+        address: Route.home;
+        empty: "Not known yet";
+        active: Route.via != "" && Route.via == Route.home;
+    }
+    RouteRow {
+        name: "AWAY, WITH TAILSCALE";
+        address: Route.tailscale;
+        empty: "Not set up. Turn on Tailscale under Remote access below, sign in, then install the Tailscale app on this phone and sign in with the same account.";
+        active: Route.via != "" && Route.via == Route.tailscale;
+    }
+    if Route.tailscale != "": Small {
+        text: "Away from home, the Tailscale app on this phone must be on.";
+    }
+    Field {
+        label: "Your own address (optional)";
+        hint: "Only if you forward port 443 to this server yourself. Tailscale is safer.";
+        HorizontalLayout {
+            spacing: 8px;
+            TextField {
+                text <=> Route.other-input;
+                placeholder: "myserver.duckdns.org";
+                mono: true;
+            }
+            Button {
+                text: "Save";
+                enabled: Route.other-input != Route.other;
+                clicked => {
+                    Route.save-other();
+                }
+            }
+        }
+    }
+    if Route.other != "" && Route.via == Route.other: Small {
+        text: "Your own address is in use now.";
+    }
+    Note {
+        m: Route.msg;
+    }
+}
+
+export component AppSection inherits Section {
+    H2 {
+        text: "THIS APP";
+    }
+    Field {
+        label: "Appearance";
+        HorizontalLayout {
+            alignment: start;
+            ChoiceSeg {
+                labels: ["Automatic", "Light", "Dark"];
+                current: Shell.appearance;
+                select(i) => {
+                    Shell.set-appearance(i);
+                }
+            }
+        }
+    }
+    Divider { }
+    Text {
+        text: "BlockHost for iPhone " + Upd.app-current;
+        font-weight: 700;
+        font-size: 14px;
+        color: Theme.text;
+        wrap: word-wrap;
+    }
+    Small {
+        text: Upd.app-checking ? "Checking for app updates..." : Upd.app-latest != "" ? "Version " + Upd.app-latest + " is available. Download BlockHost.ipa on your PC and install it with Sideloadly over this app. You stay signed in." : Upd.app-checked ? "This app is up to date." : "Not checked yet.";
+    }
+    if Upd.app-error != "": ErrorBox {
+        text: Upd.app-error;
+    }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        if Upd.app-latest != "": Button {
+            text: "Open download page";
+            small: true;
+            primary: true;
+            clicked => {
+                Upd.app-update();
+            }
+        }
+        Button {
+            text: Upd.app-checking ? "Checking..." : "Check now";
+            small: true;
+            enabled: !Upd.app-checking;
+            clicked => {
+                Upd.app-check();
+            }
+        }
+    }
+    Small {
+        text: "With a free Apple ID the app stops opening 7 days after you install it. Install it again with Sideloadly to renew it. Alerts keep arriving either way.";
+    }
+}
+
+export component TermKeys inherits Rectangle {
+    in property <bool> keyboard;
+    in-out property <bool> selecting;
+    callback copy();
+    callback toggle-keyboard();
+    height: 46px;
+    background: Theme.term-header;
+    Flickable {
+        width: parent.width - 58px;
+        x: 0;
+        content-width: kl.preferred-width;
+        content-height: self.height;
+        kl := HorizontalLayout {
+            x: 0;
+            width: self.preferred-width;
+            height: parent.height;
+            padding: 5px;
+            spacing: 5px;
+            BarButton {
+                dark: true;
+                text: "Esc";
+                clicked => {
+                    Term.press(Key.Escape);
+                }
+            }
+            BarButton {
+                dark: true;
+                text: "Tab";
+                clicked => {
+                    Term.press(Key.Tab);
+                }
+            }
+            BarButton {
+                dark: true;
+                text: "Ctrl";
+                on: Term.ctrl;
+                clicked => {
+                    Term.ctrl = !Term.ctrl;
+                }
+            }
+            BarButton {
+                dark: true;
+                text: "↑";
+                clicked => {
+                    Term.press(Key.UpArrow);
+                }
+            }
+            BarButton {
+                dark: true;
+                text: "↓";
+                clicked => {
+                    Term.press(Key.DownArrow);
+                }
+            }
+            BarButton {
+                dark: true;
+                text: "←";
+                clicked => {
+                    Term.press(Key.LeftArrow);
+                }
+            }
+            BarButton {
+                dark: true;
+                text: "→";
+                clicked => {
+                    Term.press(Key.RightArrow);
+                }
+            }
+            BarButton {
+                dark: true;
+                text: "Paste";
+                clicked => {
+                    Term.paste();
+                }
+            }
+            BarButton {
+                dark: true;
+                text: "Select";
+                on: root.selecting;
+                clicked => {
+                    root.selecting = !root.selecting;
+                }
+            }
+            BarButton {
+                dark: true;
+                text: "Copy";
+                clicked => {
+                    root.copy();
+                }
+            }
+            for k in ["|", "/", "-", "~", "*", "&"]: BarButton {
+                dark: true;
+                text: k;
+                clicked => {
+                    Term.press(k);
+                }
+            }
+            BarButton {
+                dark: true;
+                text: "Home";
+                clicked => {
+                    Term.press(Key.Home);
+                }
+            }
+            BarButton {
+                dark: true;
+                text: "End";
+                clicked => {
+                    Term.press(Key.End);
+                }
+            }
+        }
+    }
+    Rectangle {
+        x: parent.width - 58px;
+        width: 58px;
+        background: Theme.term-header;
+        Rectangle {
+            x: 0;
+            width: 1px;
+            background: #ffffff22;
+        }
+        BarButton {
+            x: 6px;
+            width: 46px;
+            dark: true;
+            text: root.keyboard ? "Hide" : "Keys";
+            on: !root.keyboard;
+            clicked => {
+                root.toggle-keyboard();
+            }
+        }
+    }
+}

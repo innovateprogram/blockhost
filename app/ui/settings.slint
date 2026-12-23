@@ -3,6 +3,7 @@ import { Button, Panel, ErrorBox, WarnBox, OkText, Toggle, Field, Select, Search
 import { JobLog } from "views.slint";
 import { Section } from "backups.slint";
 import { WifiList } from "auth.slint";
+import { AlertsSection, RouteSection, AppSection } from "phone.slint";
 import { Sys, Ts, Upd, Ddns, Offsite, Wifi, Shell, Msg, TokenItem } from "state.slint";
 
 component Note inherits VerticalLayout {
@@ -329,7 +330,7 @@ component RemoteSection inherits Section {
     }
     Svc {
         title: "Tailscale";
-        desc: "Use the BlockHost app away from home through your own private Tailscale network. Nothing is opened to the internet. Install Tailscale on your PC and sign in with the same account.";
+        desc: "Use the BlockHost app away from home through your own private Tailscale network. Nothing is opened to the internet. Install Tailscale on your " + (Theme.phone ? "phone" : "PC") + " and sign in with the same account.";
         checked: Ts.enabled;
         enabled: !Sys.read-only && Ts.installed && !Ts.busy;
         toggled(v) => {
@@ -682,7 +683,8 @@ component UpdatesSection inherits Section {
         alignment: start;
         spacing: 8px;
         if Upd.available: Button {
-            text: "Update to " + Upd.latest;
+            text: Theme.phone ? "Update" : "Update to " + Upd.latest;
+            small: Theme.phone;
             primary: true;
             enabled: !Sys.read-only && !Upd.busy && !Upd.has-job && Upd.can-apply;
             clicked => {
@@ -690,7 +692,7 @@ component UpdatesSection inherits Section {
             }
         }
         Button {
-            text: "Check now";
+            text: Theme.phone ? "Check" : "Check now";
             small: true;
             enabled: !Upd.busy;
             clicked => {
@@ -708,7 +710,7 @@ component UpdatesSection inherits Section {
     if Upd.loaded && !Upd.can-apply: Small {
         text: "Updating BlockHost from here works on BlockHost OS.";
     }
-    if Upd.app-supported: VerticalLayout {
+    if Upd.app-supported && !Theme.phone: VerticalLayout {
         spacing: 2px;
         SelText {
             text: "BlockHost app " + Upd.app-current;
@@ -723,7 +725,7 @@ component UpdatesSection inherits Section {
             wrap: word-wrap;
         }
     }
-    if Upd.app-supported: HorizontalLayout {
+    if Upd.app-supported && !Theme.phone: HorizontalLayout {
         alignment: start;
         spacing: 8px;
         if Upd.app-latest != "": Button {
@@ -743,7 +745,7 @@ component UpdatesSection inherits Section {
             }
         }
     }
-    if Upd.app-error != "": ErrorBox {
+    if Upd.app-error != "" && !Theme.phone: ErrorBox {
         text: Upd.app-error;
     }
     Svc {
@@ -949,7 +951,7 @@ component AboutRow inherits HorizontalLayout {
     spacing: 16px;
     Key {
         text: root.k;
-        width: 110px;
+        width: Theme.phone ? 92px : 110px;
     }
     SelWrap {
         text: root.v;
@@ -994,6 +996,9 @@ component AboutSection inherits Section {
 component LeftCol inherits VerticalLayout {
     spacing: 16px;
     alignment: start;
+    if Theme.phone: AlertsSection { }
+    if Theme.phone: RouteSection { }
+    if Theme.phone: AppSection { }
     SystemSection { }
     WifiSection { }
     DisplaySection { }

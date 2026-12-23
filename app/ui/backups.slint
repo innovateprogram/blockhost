@@ -12,18 +12,59 @@ export component Section inherits Panel {
         x: 2px;
         y: 2px;
         width: parent.width - 4px;
-        padding: 22px;
+        padding: Theme.phone ? 14px : 22px;
         spacing: 16px;
         @children
     }
 }
 
+component BackupActions inherits HorizontalLayout {
+    in property <BackupItem> item;
+    spacing: 4px;
+    alignment: end;
+    if Files.can-upload: VerticalLayout {
+        alignment: center;
+        Button {
+            text: Theme.phone ? "Save" : "Download";
+            tiny: true;
+            ghost: !Theme.phone;
+            clicked => {
+                Backups.download(root.item.name);
+            }
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        Button {
+            text: "Restore";
+            tiny: true;
+            ghost: !Theme.phone;
+            enabled: Srv.server.stopped && Srv.server.task == "";
+            clicked => {
+                Backups.ask-restore(root.item.name);
+            }
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        Button {
+            text: "Delete";
+            tiny: true;
+            ghost: !Theme.phone;
+            danger: true;
+            clicked => {
+                Backups.ask-delete(root.item.name);
+            }
+        }
+    }
+}
+
 component BackupRow inherits Rectangle {
     in property <BackupItem> item;
-    height: 45px;
+    height: Theme.phone ? 92px : 45px;
     background: ta.has-hover ? Theme.surface-2 : transparent;
     ta := TouchArea { }
-    HorizontalLayout {
+    if !Theme.phone: HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;
         spacing: 12px;
@@ -45,44 +86,33 @@ component BackupRow inherits Rectangle {
             horizontal-alignment: right;
             width: 90px;
         }
+        BackupActions {
+            item: root.item;
+        }
+    }
+    if Theme.phone: VerticalLayout {
+        padding-top: 10px;
+        padding-bottom: 8px;
+        spacing: 8px;
         HorizontalLayout {
-            spacing: 4px;
-            alignment: end;
-            if Files.can-upload: VerticalLayout {
-                alignment: center;
-                Button {
-                    text: "Download";
-                    tiny: true;
-                    ghost: true;
-                    clicked => {
-                        Backups.download(root.item.name);
-                    }
-                }
+            spacing: 12px;
+            Text {
+                text: root.item.label;
+                font-size: 14px;
+                font-weight: 600;
+                color: Theme.text;
+                horizontal-stretch: 1;
+                overflow: elide;
             }
-            VerticalLayout {
-                alignment: center;
-                Button {
-                    text: "Restore";
-                    tiny: true;
-                    ghost: true;
-                    enabled: Srv.server.stopped && Srv.server.task == "";
-                    clicked => {
-                        Backups.ask-restore(root.item.name);
-                    }
-                }
+            Text {
+                text: root.item.size;
+                font-family: Theme.mono;
+                font-size: 12px;
+                color: Theme.muted;
             }
-            VerticalLayout {
-                alignment: center;
-                Button {
-                    text: "Delete";
-                    tiny: true;
-                    ghost: true;
-                    danger: true;
-                    clicked => {
-                        Backups.ask-delete(root.item.name);
-                    }
-                }
-            }
+        }
+        BackupActions {
+            item: root.item;
         }
     }
     Rectangle {
@@ -129,7 +159,7 @@ component BackupList inherits Section {
         }
     }
     if Backups.items.length > 0: VerticalLayout {
-        HorizontalLayout {
+        if !Theme.phone: HorizontalLayout {
             height: 34px;
             padding-left: 12px;
             padding-right: 12px;

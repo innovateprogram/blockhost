@@ -71,7 +71,7 @@ component InstalledRow inherits Rectangle {
         VerticalLayout {
             alignment: center;
             Button {
-                text: "Remove";
+                text: Theme.phone ? "✕" : "Remove";
                 tiny: true;
                 ghost: true;
                 danger: true;

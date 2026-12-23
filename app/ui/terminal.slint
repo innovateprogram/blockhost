@@ -1,6 +1,7 @@
 import { Theme, H1, Small } from "theme.slint";
 import { Button, Util, GridSel } from "widgets.slint";
 import { Term, Shell } from "state.slint";
+import { TermKeys } from "phone.slint";
 
 component TermView inherits Rectangle {
     property <length> cw: Theme.term-cell-w;
@@ -20,6 +21,9 @@ component TermView inherits Rectangle {
     property <int> c0: self.fwd ? self.ac : self.ec;
     property <int> r1: self.fwd ? self.er : self.ar;
     property <int> c1: self.fwd ? self.ec : self.ac;
+    in property <bool> selecting;
+    property <length> drag-y;
+    property <bool> focused: Theme.phone ? ti.has-focus : fs.has-focus;
     out property <bool> has-sel: self.sel && (self.r0 != self.r1 || self.c0 != self.c1);
     function report() {
         if (root.want-cols != Term.cols || root.want-rows != Term.rows-count) {
@@ -44,7 +48,11 @@ component TermView inherits Rectangle {
         root.sel = false;
     }
     public function take-focus() {
-        fs.focus();
+        if (Theme.phone) {
+            ti.focus();
+        } else {
+            fs.focus();
+        }
     }
     changed want-cols => {
         root.report();
@@ -54,7 +62,9 @@ component TermView inherits Rectangle {
     }
     init => {
         root.report();
-        fs.focus();
+        if (!Theme.phone) {
+            fs.focus();
+        }
     }
     clip: true;
     background: Theme.term-bg;
@@ -107,10 +117,10 @@ component TermView inherits Rectangle {
             y: Term.cursor-row * root.line-h;
             width: root.cw;
             height: root.line-h;
-            background: fs.has-focus && root.blink ? Theme.term-fg : transparent;
-            border-width: fs.has-focus ? 0px : 1px;
+            background: root.focused && root.blink ? Theme.term-fg : transparent;
+            border-width: root.focused ? 0px : 1px;
             border-color: Theme.term-fg;
-            if fs.has-focus && root.blink: Text {
+            if root.focused && root.blink: Text {
                 width: parent.width + root.cw;
                 height: parent.height;
                 x: 0;
@@ -125,16 +135,28 @@ component TermView inherits Rectangle {
     }
     Timer {
         interval: 600ms;
-        running: fs.has-focus && Term.cursor-visible && !Shell.idle;
+        running: root.focused && Term.cursor-visible && !Shell.idle;
         triggered => {
             root.blink = !root.blink;
         }
     }
     ta := TouchArea {
         mouse-cursor: text;
+        clicked => {
+            if (Theme.phone && !root.selecting && !root.sel) {
+                ti.focus();
+            }
+        }
         pointer-event(e) => {
+            if (Theme.phone && !root.selecting) {
+                if (e.kind == PointerEventKind.down) {
+                    root.drag-y = self.mouse-y;
+                    root.sel = false;
+                }
+                return;
+            }
             if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
-                fs.focus();
+                root.take-focus();
                 if (e.modifiers.shift && root.sel) {
                     root.er = root.row-at(self.mouse-y);
                     root.ec = root.col-at(self.mouse-x);
@@ -157,6 +179,13 @@ component TermView inherits Rectangle {
             }
         }
         moved => {
+            if (Theme.phone && !root.selecting) {
+                if (self.pressed && abs(self.mouse-y - root.drag-y) >= root.line-h) {
+                    Term.scroll(round((self.mouse-y - root.drag-y) / root.line-h));
+                    root.drag-y = self.mouse-y;
+                }
+                return;
+            }
             if (self.pressed) {
                 root.er = root.row-at(self.mouse-y);
                 root.ec = root.col-at(self.mouse-x);
@@ -183,7 +212,26 @@ component TermView inherits Rectangle {
             return reject;
         }
     }
+    ti := TextInput {
+        x: 0;
+        y: 0;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+        enabled: Theme.phone;
+        text-cursor-width: 0px;
+        key-pressed(e) => {
+            root.blink = true;
+            root.sel = false;
+            Term.key(e);
+            return accept;
+        }
+        edited => {
+            self.text = "";
+        }
+    }
     fs := FocusScope {
+        enabled: !Theme.phone;
         key-pressed(e) => {
             root.blink = true;
             if (e.modifiers.control && !e.modifiers.alt && (e.text == "c" || e.text == "C") && (root.has-sel || e.modifiers.shift)) {
@@ -240,12 +288,15 @@ component HeadButton inherits Rectangle {
 
 export component TerminalPage inherits VerticalLayout {
     in property <length> view-height;
+    in property <bool> typing;
+    callback hide-keyboard();
+    property <bool> selecting;
     spacing: 0px;
     alignment: start;
-    H1 {
+    if !Theme.phone: H1 {
         text: "Terminal";
     }
-    VerticalLayout {
+    if !Theme.phone: VerticalLayout {
         padding-top: 8px;
         padding-bottom: 16px;
         Small {
@@ -253,11 +304,11 @@ export component TerminalPage inherits VerticalLayout {
         }
     }
     Rectangle {
-        height: max(360px, root.view-height - 200px);
-        border-radius: 10px;
+        height: Theme.phone ? root.view-height : max(360px, root.view-height - 200px);
+        border-radius: Theme.phone ? 0px : 10px;
         clip: true;
         background: Theme.term-bg;
-        border-width: 1px;
+        border-width: Theme.phone ? 0px : 1px;
         border-color: #00000099;
         VerticalLayout {
             Rectangle {
@@ -268,7 +319,7 @@ export component TerminalPage inherits VerticalLayout {
                     padding-right: 8px;
                     spacing: 8px;
                     HorizontalLayout {
-                        width: 230px;
+                        width: Theme.phone ? 112px : 230px;
                         spacing: 8px;
                         alignment: start;
                         Rectangle {
@@ -298,10 +349,10 @@ export component TerminalPage inherits VerticalLayout {
                         horizontal-stretch: 1;
                     }
                     HorizontalLayout {
-                        width: 230px;
+                        width: Theme.phone ? 112px : 230px;
                         spacing: 6px;
                         alignment: end;
-                        if !Shell.kiosk: VerticalLayout {
+                        if !Shell.kiosk && !Theme.phone: VerticalLayout {
                             alignment: center;
                             HeadButton {
                                 text: "Copy";
@@ -313,7 +364,7 @@ export component TerminalPage inherits VerticalLayout {
                                 }
                             }
                         }
-                        if !Shell.kiosk: VerticalLayout {
+                        if !Shell.kiosk && !Theme.phone: VerticalLayout {
                             alignment: center;
                             HeadButton {
                                 text: "Paste";
@@ -339,6 +390,23 @@ export component TerminalPage inherits VerticalLayout {
             }
             tv := TermView {
                 vertical-stretch: 1;
+                selecting: Theme.phone && root.selecting;
+            }
+            if Theme.phone: TermKeys {
+                keyboard: root.typing;
+                selecting <=> root.selecting;
+                copy => {
+                    tv.copy();
+                    tv.clear();
+                    root.selecting = false;
+                }
+                toggle-keyboard => {
+                    if (root.typing) {
+                        root.hide-keyboard();
+                    } else {
+                        tv.take-focus();
+                    }
+                }
             }
         }
     }

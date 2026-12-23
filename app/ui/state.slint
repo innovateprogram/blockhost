@@ -182,6 +182,10 @@ export global Shell {
     in property <string> connected-to;
     in property <bool> idle;
     in property <string> toast;
+    in property <int> appearance;
+    callback set-appearance(int);
+    callback system-theme(bool);
+    callback edit(string);
     callback navigate(string);
     callback open-server(string, string);
     callback toggle-theme();
@@ -501,6 +505,8 @@ export global Term {
     in-out property <int> rows-count: 24;
     callback resized(int, int);
     callback key(KeyEvent) -> bool;
+    in-out property <bool> ctrl;
+    callback press(string);
     callback reconnect();
     callback paste();
     callback scroll(int);
@@ -572,6 +578,46 @@ export global Tasks {
     callback set-step-command(int, string);
     callback set-step-seconds(int, string);
     callback toggle-day(int);
+}
+
+export struct AlertKind {
+    id: string,
+    name: string,
+    help: string,
+    on: bool,
+}
+
+export global Alerts {
+    in property <bool> loaded;
+    in property <bool> unsupported;
+    in property <bool> enabled;
+    in property <bool> busy;
+    in property <string> topic;
+    in property <string> own-server;
+    in-out property <string> server-input;
+    in property <[AlertKind]> kinds;
+    in property <string> sent;
+    in property <string> error;
+    in property <Msg> msg;
+    callback set-enabled(bool);
+    callback set-kind(string, bool);
+    callback copy-topic();
+    callback get-app();
+    callback test();
+    callback new-topic();
+    callback save-server();
+}
+
+export global Route {
+    in property <string> home;
+    in property <string> tailscale;
+    in property <string> other;
+    in-out property <string> other-input;
+    in property <string> via;
+    in property <string> label;
+    in property <bool> busy;
+    in property <Msg> msg;
+    callback save-other();
 }
 
 export global Upd {

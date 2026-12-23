@@ -54,7 +54,7 @@ export component Button inherits Rectangle {
     property <bool> down: ta.pressed && root.enabled;
     property <length> pad: tiny ? 8px : small ? 12px : 16px;
     property <length> fs: tiny ? 11px : small ? 12px : 13px;
-    height: tiny ? 28px : small ? 32px : 40px;
+    height: Theme.phone ? (tiny ? 34px : small ? 38px : 44px) : tiny ? 28px : small ? 32px : 40px;
     min-width: label.preferred-width + 2 * pad + 4px;
     preferred-width: self.min-width;
     horizontal-stretch: stretch ? 1 : 0;
@@ -176,7 +176,7 @@ export component TextField inherits Rectangle {
     }
     property <length> pad: bare ? 4px : 12px;
     forward-focus: input;
-    height: compact ? 32px : 40px;
+    height: Theme.phone ? (compact ? 40px : 44px) : compact ? 32px : 40px;
     min-width: 60px;
     horizontal-stretch: 1;
     vertical-stretch: 0;
@@ -265,8 +265,8 @@ export component Select inherits Rectangle {
     in property <string> empty-text;
     in property <bool> compact;
     callback selected(int);
-    property <length> row-h: 32px;
-    height: compact ? 32px : 40px;
+    property <length> row-h: Theme.phone ? 44px : 32px;
+    height: Theme.phone ? (compact ? 40px : 44px) : compact ? 32px : 40px;
     min-width: 80px;
     horizontal-stretch: 1;
     vertical-stretch: 0;
@@ -385,7 +385,7 @@ export component Checkbox inherits Rectangle {
     in property <bool> enabled: true;
     in property <length> font-size: 14px;
     callback toggled(bool);
-    min-height: 20px;
+    min-height: Theme.phone ? 36px : 20px;
     min-width: lay.min-width;
     preferred-width: lay.preferred-width;
     horizontal-stretch: 1;
@@ -491,6 +491,10 @@ export component Toggle inherits Rectangle {
         }
     }
     TouchArea {
+        x: Theme.phone ? -10px : 0px;
+        y: Theme.phone ? -10px : 0px;
+        width: parent.width - 2 * self.x;
+        height: parent.height - 2 * self.y;
         enabled: root.enabled;
         mouse-cursor: root.enabled ? pointer : not-allowed;
         clicked => {
@@ -505,7 +509,7 @@ export component Slider inherits Rectangle {
     in property <float> maximum: 100;
     in property <float> step: 1;
     callback changed(float);
-    height: 24px;
+    height: Theme.phone ? 36px : 24px;
     horizontal-stretch: 1;
     accessible-role: slider;
     accessible-value: value;
@@ -521,14 +525,14 @@ export component Slider inherits Rectangle {
     }
     property <float> frac: root.maximum > root.minimum ? (root.value - root.minimum) / (root.maximum - root.minimum) : 0;
     Rectangle {
-        y: 8px;
+        y: (parent.height - 8px) / 2;
         height: 8px;
         background: Theme.border;
     }
     Rectangle {
         x: root.frac * (parent.width - 16px);
         width: 16px;
-        height: 24px;
+        height: parent.height;
         background: Theme.text;
     }
     FocusRing {
@@ -722,22 +726,22 @@ export component Tabs inherits Rectangle {
     in property <[string]> ids;
     in property <string> current;
     callback select(string);
-    height: 40px;
+    height: Theme.phone ? 44px : 40px;
     Rectangle {
         y: parent.height - 2px;
         height: 2px;
         background: Theme.border;
     }
     HorizontalLayout {
-        alignment: start;
+        alignment: Theme.phone ? space-between : start;
         for l[i] in root.labels: Rectangle {
             property <bool> on: root.ids[i] == root.current;
-            width: tt.preferred-width + 32px;
+            width: tt.preferred-width + (Theme.phone ? 14px : 32px);
             tt := Text {
                 text: l.to-uppercase();
                 font-family: Theme.mono;
                 font-weight: 700;
-                font-size: 12px;
+                font-size: Theme.phone ? 11px : 12px;
                 letter-spacing: 0.72px;
                 color: parent.on || tta.has-hover ? Theme.text : Theme.muted;
                 vertical-alignment: center;
@@ -779,7 +783,7 @@ export component RangeSeg inherits Rectangle {
             Rectangle {
                 background: i == root.current ? Theme.text : transparent;
                 width: st.preferred-width + 24px;
-                height: st.preferred-height + 12px;
+                height: st.preferred-height + (Theme.phone ? 20px : 12px);
                 st := Text {
                     text: l;
                     font-family: Theme.mono;
@@ -817,8 +821,8 @@ export component ChoiceSeg inherits Rectangle {
             }
             Rectangle {
                 background: i == root.current ? Theme.accent : transparent;
-                width: ct.preferred-width + 32px;
-                height: ct.preferred-height + 16px;
+                width: ct.preferred-width + (Theme.phone ? 20px : 32px);
+                height: ct.preferred-height + (Theme.phone ? 22px : 16px);
                 ct := Text {
                     text: l.to-uppercase();
                     font-family: Theme.mono;
@@ -845,17 +849,44 @@ export component Scroller inherits Rectangle {
     in-out property <length> content-y <=> fl.content-y;
     out property <length> inner-width: fl.width;
     out property <bool> bar-visible: content-height > root.height + 1px;
+    property <bool> moving;
+    Timer {
+        interval: 900ms;
+        running: Theme.phone && root.moving;
+        triggered => {
+            root.moving = false;
+        }
+    }
     fl := Flickable {
         mouse-drag-pan-enabled: false;
+        flicked => {
+            if (Theme.phone) {
+                root.moving = true;
+            }
+        }
         x: 0;
         y: 0;
-        width: parent.width - 12px;
+        width: parent.width - (Theme.phone ? 0px : 12px);
         height: parent.height;
         content-width: self.width;
         content-height: max(self.height, root.content-height);
         @children
     }
-    if root.bar-visible: Rectangle {
+    if root.bar-visible && Theme.phone: Rectangle {
+        property <length> thumb-h: max(32px, root.height * root.height / max(1px, fl.content-height));
+        property <length> range: fl.content-height - root.height;
+        x: parent.width - 5px;
+        y: range > 0 ? max(0, min(1, -fl.content-y / range)) * (root.height - self.thumb-h) : 0;
+        width: 3px;
+        height: self.thumb-h;
+        border-radius: 1.5px;
+        background: Theme.border-strong;
+        opacity: root.moving ? 1 : 0;
+        animate opacity {
+            duration: 250ms;
+        }
+    }
+    if root.bar-visible && !Theme.phone: Rectangle {
         x: parent.width - 12px;
         width: 12px;
         height: parent.height;
@@ -889,15 +920,25 @@ export component Modal inherits Rectangle {
     in property <string> title;
     in property <bool> wide;
     callback close();
-    background: Theme.backdrop;
+    background: Theme.phone ? transparent : Theme.backdrop;
+    if Theme.phone: Rectangle {
+        x: -Theme.inset-left;
+        y: -Theme.inset-top;
+        width: root.width + Theme.inset-left + Theme.inset-right;
+        height: root.height + Theme.inset-top + 1000px;
+        background: Theme.backdrop;
+    }
     TouchArea {
         clicked => {
-            root.close();
+            if (!Theme.phone) {
+                root.close();
+            }
         }
     }
     dialog := Rectangle {
-        width: root.wide ? min(1100px, root.width - 48px) : min(480px, root.width - 48px);
-        height: root.wide ? root.height - 48px : min(lay.preferred-height, root.height - 48px);
+        property <length> gap: Theme.phone ? 16px : 48px;
+        width: root.wide ? min(1100px, root.width - self.gap) : min(480px, root.width - self.gap);
+        height: root.wide ? root.height - self.gap : min(lay.preferred-height, root.height - self.gap);
         x: (root.width - self.width) / 2;
         y: (root.height - self.height) / 2;
         background: Theme.surface;
@@ -976,7 +1017,7 @@ component SearchRow inherits Rectangle {
     in property <string> text;
     in property <bool> current;
     callback pick();
-    height: 34px;
+    height: Theme.phone ? 44px : 34px;
     background: rta.has-hover ? Theme.surface-2 : transparent;
     Text {
         x: 12px;
@@ -1027,7 +1068,7 @@ export component SearchSelect inherits VerticalLayout {
         border-width: 2px;
         border-color: Theme.border-strong;
         background: Theme.bg;
-        height: root.matches.length == 0 ? 38px : min(root.matches.length, 8) * 34px + 4px;
+        height: root.matches.length == 0 ? 38px : min(root.matches.length, 8) * (Theme.phone ? 44px : 34px) + 4px;
         if root.matches.length == 0: Text {
             text: "No match";
             color: Theme.muted;

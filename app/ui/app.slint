@@ -1,7 +1,7 @@
 import { Theme, H3, Small, Body, FieldLabel, SelText } from "theme.slint";
 import { Util, Button, TextField, Field, Checkbox, Modal, ModalBody, ModalFooter, Scroller, Brand, ErrorBox, LinkText } from "widgets.slint";
 import { JobLog } from "views.slint";
-import { Shell, Auth, Connect, Wifi, Dash, NewSrv, Srv, Files, Backups, SrvSet, Term, Sys, Ts, Upd, Tasks, Ddns, Plugins, Offsite } from "state.slint";
+import { Shell, Auth, Connect, Wifi, Dash, NewSrv, Srv, Files, Backups, SrvSet, Term, Sys, Ts, Upd, Tasks, Ddns, Plugins, Offsite, Alerts, Route } from "state.slint";
 import { BootScreen, AuthScreen, WifiScreen, ConnectScreen } from "auth.slint";
 import { DashboardPage } from "dashboard.slint";
 import { NewServerPage } from "newserver.slint";
@@ -9,8 +9,10 @@ import { ServerPage } from "server.slint";
 import { TerminalPage } from "terminal.slint";
 import { SettingsPage } from "settings.slint";
 import { TasksPage, TaskEditor } from "tasks.slint";
+import { PhoneTopBar, PhoneTabBar, EditBar } from "phone.slint";
+import { Palette } from "std-widgets.slint";
 
-export { Theme, Util, Shell, Auth, Connect, Wifi, Dash, NewSrv, Srv, Files, Backups, SrvSet, Term, Sys, Ts, Upd, Tasks, Ddns, Plugins, Offsite }
+export { Theme, Util, Shell, Auth, Connect, Wifi, Dash, NewSrv, Srv, Files, Backups, SrvSet, Term, Sys, Ts, Upd, Tasks, Ddns, Plugins, Offsite, Alerts, Route }
 
 component NavLink inherits Rectangle {
     in property <string> text;
@@ -168,7 +170,7 @@ component CodeEditor inherits Rectangle {
     border-width: 2px;
     border-color: ti.has-focus ? Theme.accent : Theme.border-strong;
     vertical-stretch: 1;
-    min-height: 300px;
+    min-height: Theme.phone ? 80px : 300px;
     fl := Flickable {
         mouse-drag-pan-enabled: false;
         x: 12px;
@@ -214,11 +216,63 @@ export component AppWindow inherits Window {
     default-font-size: 14px;
     preferred-width: 1280px;
     preferred-height: 820px;
-    min-width: 720px;
-    min-height: 520px;
-    property <bool> narrow: self.width < 1000px;
+    min-width: Theme.phone ? 0px : 720px;
+    min-height: Theme.phone ? 0px : 520px;
+    property <bool> narrow: Theme.phone || self.width < 1000px;
+    in property <length> inset-top: Theme.phone ? self.safe-area-insets.top : 0px;
+    in property <length> inset-bottom: Theme.phone ? self.safe-area-insets.bottom : 0px;
+    in property <length> inset-left: Theme.phone ? self.safe-area-insets.left : 0px;
+    in property <length> inset-right: Theme.phone ? self.safe-area-insets.right : 0px;
+    in property <length> keyboard: Theme.phone && self.virtual-keyboard-size.height > 0px ? max(0px, self.height - self.virtual-keyboard-position.y) : 0px;
+    property <bool> typing: self.keyboard > 0px;
+    property <bool> in-terminal: Shell.screen == "main" && Shell.page == "terminal";
+    property <bool> phone-main: Theme.phone && Shell.screen == "main";
+    property <bool> picked;
+    property <bool> system-dark: Palette.color-scheme != ColorScheme.light;
+    property <int> taps: Theme.text-taps;
+    changed inset-top => {
+        Theme.inset-top = self.inset-top;
+    }
+    changed inset-bottom => {
+        Theme.inset-bottom = self.inset-bottom;
+    }
+    changed inset-left => {
+        Theme.inset-left = self.inset-left;
+    }
+    changed inset-right => {
+        Theme.inset-right = self.inset-right;
+    }
+    changed taps => {
+        root.picked = Theme.phone;
+    }
+    changed system-dark => {
+        Shell.system-theme(self.system-dark);
+    }
+    init => {
+        Theme.inset-top = self.inset-top;
+        Theme.inset-bottom = self.inset-bottom;
+        Theme.inset-left = self.inset-left;
+        Theme.inset-right = self.inset-right;
+        Shell.system-theme(self.system-dark);
+    }
+    Timer {
+        interval: 8s;
+        running: root.picked;
+        triggered => {
+            root.picked = false;
+        }
+    }
     forward-focus: keys;
+    if root.phone-main: Rectangle {
+        y: 0;
+        height: root.inset-top + 4px;
+        background: Theme.surface;
+    }
     keys := FocusScope {
+        x: root.inset-left;
+        y: root.inset-top;
+        width: root.width - root.inset-left - root.inset-right;
+        height: root.height - root.inset-top - (root.typing ? root.keyboard + (root.in-terminal ? 0px : 46px) : root.phone-main ? 0px : root.inset-bottom);
         capture-key-pressed(e) => {
             Shell.activity();
             return reject;
@@ -228,9 +282,10 @@ export component AppWindow inherits Window {
         if Shell.screen == "auth": AuthScreen { }
         if Shell.screen == "wifi": WifiScreen { }
         if Shell.screen == "main": VerticalLayout {
-            TopBar {
+            if !Theme.phone: TopBar {
                 narrow: root.narrow;
             }
+            if Theme.phone && !root.typing: PhoneTopBar { }
             page := Scroller {
                 property <string> route: Shell.page + "/" + Srv.server.id;
                 changed route => {
@@ -241,9 +296,9 @@ export component AppWindow inherits Window {
                 content := HorizontalLayout {
                     width: parent.width;
                     alignment: center;
-                    padding: root.narrow ? 16px : 24px;
+                    padding: Theme.phone && root.in-terminal ? 0px : root.narrow ? 16px : 24px;
                     VerticalLayout {
-                        width: min(1440px, page.inner-width - 2 * (root.narrow ? 16px : 24px));
+                        width: min(1440px, page.inner-width - 2 * (Theme.phone && root.in-terminal ? 0px : root.narrow ? 16px : 24px));
                         alignment: start;
                         if Shell.page == "dashboard": DashboardPage {
                             narrow: root.narrow;
@@ -253,10 +308,14 @@ export component AppWindow inherits Window {
                         }
                         if Shell.page == "server": ServerPage {
                             narrow: root.narrow;
-                            view-height: root.height;
+                            view-height: Theme.phone ? page.height : root.height;
                         }
                         if Shell.page == "terminal": TerminalPage {
-                            view-height: root.height;
+                            view-height: Theme.phone ? page.height : root.height;
+                            typing: root.typing;
+                            hide-keyboard => {
+                                keys.focus();
+                            }
                         }
                         if Shell.page == "tasks": TasksPage {
                             narrow: root.narrow;
@@ -267,6 +326,7 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+            if Theme.phone && !root.typing: PhoneTabBar { }
         }
         if Srv.confirm-delete: Modal {
             title: "Delete " + Srv.server.name;
@@ -694,13 +754,22 @@ export component AppWindow inherits Window {
         }
         if Shell.toast != "": Rectangle {
             x: (parent.width - self.width) / 2;
-            y: parent.height - self.height - 24px;
-            width: tt.preferred-width + 32px;
-            height: tt.preferred-height + 20px;
+            y: parent.height - self.height - (root.phone-main && !root.typing ? 70px + root.inset-bottom : 24px);
+            width: min(tt.preferred-width + 32px, parent.width - 24px);
+            height: ttw.preferred-height + 20px;
             background: Theme.surface;
             border-width: 2px;
             border-color: Theme.border-strong;
-            tt := SelText {
+            tt := Text {
+                visible: false;
+                text: Shell.toast;
+                font-family: Theme.mono;
+                font-size: 12px;
+            }
+            ttw := SelText {
+                width: parent.width - 32px;
+                single-line: false;
+                wrap: word-wrap;
                 text: Shell.toast;
                 font-family: Theme.mono;
                 font-size: 12px;
@@ -717,6 +786,16 @@ export component AppWindow inherits Window {
                     Shell.activity();
                 }
             }
+        }
+    }
+    if Theme.phone && !root.in-terminal && (root.typing || root.picked): EditBar {
+        x: 0;
+        y: keys.y + keys.height - (root.typing ? 0px : 46px + (root.phone-main ? 52px + root.inset-bottom : 0px));
+        width: root.width;
+        typing: root.typing;
+        done => {
+            root.picked = false;
+            keys.focus();
         }
     }
 }

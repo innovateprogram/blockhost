@@ -10,10 +10,108 @@ component FileRow inherits Rectangle {
     in property <FileItem> item;
     in property <int> index;
     in property <bool> narrow;
-    height: 41px;
+    in-out property <bool> open;
+    height: !Theme.phone ? 41px : root.open ? 100px : 54px;
     background: ta.has-hover || item.selected ? Theme.surface-2 : transparent;
     ta := TouchArea {
-        HorizontalLayout {
+        if Theme.phone: VerticalLayout {
+            HorizontalLayout {
+                height: 54px;
+                padding-left: 12px;
+                padding-right: 8px;
+                spacing: 10px;
+                VerticalLayout {
+                    alignment: center;
+                    width: 28px;
+                    Checkbox {
+                        horizontal-stretch: 0;
+                        checked: root.item.selected;
+                        toggled => {
+                            Files.toggle(root.index);
+                        }
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 2px;
+                        Text {
+                            text: root.item.dir ? root.item.name + "/" : root.item.name;
+                            font-family: root.item.dir ? Theme.mono : Theme.body;
+                            font-size: 14px;
+                            color: Theme.text;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: root.item.dir ? "Folder" : root.item.size + "  ·  " + root.item.modified;
+                            font-family: Theme.mono;
+                            font-size: 11px;
+                            color: Theme.muted;
+                            overflow: elide;
+                        }
+                    }
+                    TouchArea {
+                        clicked => {
+                            Files.open(root.index);
+                        }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: root.open ? "Less" : "More";
+                        tiny: true;
+                        ghost: true;
+                        clicked => {
+                            root.open = !root.open;
+                        }
+                    }
+                }
+            }
+            if root.open: HorizontalLayout {
+                height: 44px;
+                padding-left: 12px;
+                padding-right: 8px;
+                padding-bottom: 8px;
+                spacing: 6px;
+                alignment: end;
+                if root.item.zip: Button {
+                    text: "Extract";
+                    tiny: true;
+                    clicked => {
+                        root.open = false;
+                        Files.extract(root.index);
+                    }
+                }
+                if Files.can-upload: Button {
+                    text: "Save";
+                    tiny: true;
+                    clicked => {
+                        root.open = false;
+                        Files.download(root.index);
+                    }
+                }
+                Button {
+                    text: "Rename";
+                    tiny: true;
+                    clicked => {
+                        root.open = false;
+                        Files.ask-rename(root.index);
+                    }
+                }
+                Button {
+                    text: "Delete";
+                    tiny: true;
+                    danger: true;
+                    clicked => {
+                        root.open = false;
+                        Files.ask-delete(root.index);
+                    }
+                }
+            }
+        }
+        if !Theme.phone: HorizontalLayout {
             padding-left: 12px;
             padding-right: 12px;
             spacing: 12px;
@@ -130,6 +228,65 @@ component FileRow inherits Rectangle {
     }
 }
 
+component Crumbs inherits HorizontalLayout {
+    horizontal-stretch: 1;
+    alignment: start;
+    LinkText {
+        text: "server";
+        mono: true;
+        font-size: 13px;
+        hover-color: Theme.accent;
+        clicked => {
+            Files.go(0);
+        }
+    }
+    for c[i] in Files.crumbs: HorizontalLayout {
+        SelText {
+            text: " / ";
+            font-family: Theme.mono;
+            font-size: 13px;
+            color: Theme.muted;
+            vertical-alignment: center;
+        }
+        LinkText {
+            text: c;
+            mono: true;
+            font-size: 13px;
+            hover-color: Theme.accent;
+            clicked => {
+                Files.go(i + 1);
+            }
+        }
+    }
+}
+
+component FileActions inherits HorizontalLayout {
+    spacing: 12px;
+    if Files.selected-count > 0: Button {
+        text: "Delete " + Files.selected-count;
+        small: true;
+        danger: true;
+        clicked => {
+            Files.ask-delete-selected();
+        }
+    }
+    Button {
+        text: "New folder";
+        small: true;
+        clicked => {
+            Files.ask-mkdir();
+        }
+    }
+    if Files.can-upload: Button {
+        text: "Upload";
+        small: true;
+        primary: true;
+        clicked => {
+            Files.upload();
+        }
+    }
+}
+
 export component FilesTab inherits Panel {
     in property <bool> narrow;
     height: max(420px, fl.preferred-height + 4px);
@@ -139,69 +296,33 @@ export component FilesTab inherits Panel {
         y: 2px;
         width: parent.width - 4px;
         alignment: start;
-        HorizontalLayout {
+        if !Theme.phone: HorizontalLayout {
             padding-left: 16px;
             padding-right: 16px;
             padding-top: 12px;
             padding-bottom: 12px;
             spacing: 16px;
-            HorizontalLayout {
-                horizontal-stretch: 1;
-                alignment: start;
-                LinkText {
-                    text: "server";
-                    mono: true;
-                    font-size: 13px;
-                    hover-color: Theme.accent;
-                    clicked => {
-                        Files.go(0);
-                    }
-                }
-                for c[i] in Files.crumbs: HorizontalLayout {
-                    SelText {
-                        text: " / ";
-                        font-family: Theme.mono;
-                        font-size: 13px;
-                        color: Theme.muted;
-                        vertical-alignment: center;
-                    }
-                    LinkText {
-                        text: c;
-                        mono: true;
-                        font-size: 13px;
-                        hover-color: Theme.accent;
-                        clicked => {
-                            Files.go(i + 1);
-                        }
+            Crumbs { }
+            FileActions { }
+        }
+        if Theme.phone: VerticalLayout {
+            padding: 12px;
+            spacing: 12px;
+            Rectangle {
+                height: 24px;
+                clip: true;
+                Flickable {
+                    content-width: max(self.width, cr.preferred-width);
+                    content-height: self.height;
+                    content-x: min(0px, self.width - self.content-width);
+                    cr := Crumbs {
+                        x: 0;
+                        width: self.preferred-width;
+                        height: parent.height;
                     }
                 }
             }
-            HorizontalLayout {
-                spacing: 12px;
-                if Files.selected-count > 0: Button {
-                    text: "Delete " + Files.selected-count;
-                    small: true;
-                    danger: true;
-                    clicked => {
-                        Files.ask-delete-selected();
-                    }
-                }
-                Button {
-                    text: "New folder";
-                    small: true;
-                    clicked => {
-                        Files.ask-mkdir();
-                    }
-                }
-                if Files.can-upload: Button {
-                    text: "Upload";
-                    small: true;
-                    primary: true;
-                    clicked => {
-                        Files.upload();
-                    }
-                }
-            }
+            FileActions { }
         }
         Rectangle {
             height: 2px;
@@ -253,10 +374,10 @@ export component FilesTab inherits Panel {
                     text: u.error;
                     color: Theme.danger;
                     font-size: 12px;
-                    width: 372px;
+                    width: Theme.phone ? 160px : 372px;
                 }
                 if u.error == "": Rectangle {
-                    width: 200px;
+                    width: Theme.phone ? 80px : 200px;
                     height: 8px;
                     y: (parent.height - 8px) / 2;
                     background: Theme.border;
@@ -267,7 +388,7 @@ export component FilesTab inherits Panel {
                     }
                 }
                 if u.error == "": SelText {
-                    width: 160px;
+                    width: Theme.phone ? 110px : 160px;
                     text: u.text;
                     font-family: Theme.mono;
                     font-size: 12px;
@@ -275,7 +396,7 @@ export component FilesTab inherits Panel {
                 }
             }
         }
-        HorizontalLayout {
+        if !Theme.phone: HorizontalLayout {
             height: 34px;
             padding-left: 12px;
             padding-right: 12px;
@@ -305,11 +426,12 @@ export component FilesTab inherits Panel {
             background: Theme.border;
         }
         if Files.path != "": Rectangle {
-            height: 41px;
+            height: Theme.phone ? 48px : 41px;
             HorizontalLayout {
-                padding-left: 48px;
+                padding-left: Theme.phone ? 14px : 48px;
+                padding-top: Theme.phone ? 16px : 0px;
                 LinkText {
-                    text: "..";
+                    text: Theme.phone ? "← Up one folder" : "..";
                     mono: true;
                     underline-on-hover: true;
                     clicked => {
@@ -331,7 +453,7 @@ export component FilesTab inherits Panel {
         if Files.entries.length == 0 && !Files.loading: Rectangle {
             height: 120px;
             SelText {
-                text: Files.can-upload ? "This folder is empty. Drop files here to upload them." : "This folder is empty.";
+                text: Files.can-upload && !Theme.phone ? "This folder is empty. Drop files here to upload them." : "This folder is empty.";
                 color: Theme.muted;
                 font-size: 13px;
             }

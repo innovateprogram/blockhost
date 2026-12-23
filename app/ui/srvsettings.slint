@@ -114,7 +114,7 @@ component General inherits Section {
         spacing: 12px;
         alignment: end;
         if SrvSet.general-saved && !SrvSet.general-dirty: OkText {
-            text: "Saved. Memory changes apply on the next start.";
+            text: Theme.phone ? "Saved." : "Saved. Memory changes apply on the next start.";
         }
         Button {
             text: "Save";
@@ -173,7 +173,7 @@ component GameSettings inherits Section {
     }
     if SrvSet.show-all: VerticalLayout {
         for p in SrvSet.others: Rectangle {
-            height: 45px;
+            height: Theme.phone ? 52px : 45px;
             background: pta.has-hover ? Theme.surface-2 : transparent;
             pta := TouchArea { }
             HorizontalLayout {
@@ -224,7 +224,7 @@ component GameSettings inherits Section {
         spacing: 12px;
         alignment: end;
         if SrvSet.props-saved && SrvSet.changed-count == 0: OkText {
-            text: "Saved. Restart the server to apply.";
+            text: Theme.phone ? "Saved. Restart to apply." : "Saved. Restart the server to apply.";
         }
         if SrvSet.changed-count > 0: SelText {
             text: SrvSet.changed-count + " unsaved change" + (SrvSet.changed-count == 1 ? "" : "s");
@@ -289,7 +289,7 @@ component PlayerList inherits Section {
         spacing: 4px;
         for p in root.items: HorizontalLayout {
             spacing: 10px;
-            height: 26px;
+            height: Theme.phone ? 38px : 26px;
             Rectangle {
                 width: 8px;
                 height: 8px;
@@ -311,7 +311,7 @@ component PlayerList inherits Section {
                     tiny: true;
                     ghost: true;
                     danger: true;
-                    height: 26px;
+                    height: Theme.phone ? 34px : 26px;
                     enabled: !SrvSet.list-busy;
                     clicked => {
                         SrvSet.remove-player(root.list-id, p.name);

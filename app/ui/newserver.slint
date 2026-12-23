@@ -100,7 +100,7 @@ export component NewServerPage inherits HorizontalLayout {
                 x: 2px;
                 y: 2px;
                 width: parent.width - 4px;
-                padding: 22px;
+                padding: Theme.phone ? 14px : 22px;
                 spacing: 24px;
                 Field {
                     label: "Name";
@@ -172,7 +172,7 @@ export component NewServerPage inherits HorizontalLayout {
                         Checkbox {
                             height: 40px;
                             checked: NewSrv.show-unstable;
-                            text: "Show snapshots and pre-releases";
+                            text: Theme.phone ? "Show snapshots" : "Show snapshots and pre-releases";
                             toggled(v) => {
                                 NewSrv.set-unstable(v);
                             }
@@ -269,7 +269,7 @@ export component NewServerPage inherits HorizontalLayout {
                             VerticalLayout {
                                 alignment: center;
                                 LinkText {
-                                    text: "Minecraft End User License Agreement";
+                                    text: Theme.phone ? "Minecraft EULA" : "Minecraft End User License Agreement";
                                     font-size: 14px;
                                     underline-on-hover: true;
                                     clicked => {

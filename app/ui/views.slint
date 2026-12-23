@@ -307,7 +307,7 @@ export component LinesView inherits Rectangle {
                 }
             }
             moved => {
-                if (self.pressed) {
+                if (self.pressed && !Theme.phone) {
                     root.er = root.row-at(self.mouse-y);
                     root.ec = root.col-at(self.mouse-x);
                 }
@@ -315,6 +315,13 @@ export component LinesView inherits Rectangle {
             double-clicked => {
                 root.ar = root.row-at(self.mouse-y);
                 root.er = root.ar;
+                if (Theme.phone) {
+                    root.ac = 0;
+                    root.ec = root.cols;
+                    root.sel = true;
+                    Theme.text-taps += 1;
+                    return;
+                }
                 root.ac = Util.word-at(root.lines, root.ar, max(0, floor(self.mouse-x / Theme.cell-w)))[0];
                 root.ec = Util.word-at(root.lines, root.ar, max(0, floor(self.mouse-x / Theme.cell-w)))[1];
                 root.sel = true;

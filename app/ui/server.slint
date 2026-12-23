@@ -79,7 +79,7 @@ component ConsoleBox inherits Rectangle {
         }
         Rectangle {
             background: Theme.surface;
-            height: 48px;
+            height: Theme.phone ? 54px : 48px;
             HorizontalLayout {
                 padding: 8px;
                 spacing: 8px;
@@ -100,7 +100,7 @@ component ConsoleBox inherits Rectangle {
                     font-size: 13px;
                     text <=> Srv.command;
                     enabled: root.can-send;
-                    placeholder: !Srv.console-connected ? "Connecting..." : root.can-send ? "Type a command, e.g. say hello" : "Start the server to send commands";
+                    placeholder: !Srv.console-connected ? "Connecting..." : root.can-send ? (Theme.phone ? "Type a command" : "Type a command, e.g. say hello") : Theme.phone ? "Server is not running" : "Start the server to send commands";
                     accepted => {
                         Srv.send-command();
                     }
@@ -249,6 +249,64 @@ component Aside inherits VerticalLayout {
     }
 }
 
+component Actions inherits HorizontalLayout {
+    spacing: Theme.phone ? 8px : 12px;
+    alignment: Theme.phone ? start : stretch;
+    if Srv.server.state == "install_failed": Button {
+        small: Theme.phone;
+        text: "Retry install";
+        primary: true;
+        enabled: Srv.pending == "";
+        clicked => {
+            Srv.act("install");
+        }
+    }
+    if Srv.server.state != "install_failed" && Srv.server.can-start: Button {
+        small: Theme.phone;
+        text: Srv.pending == "start" ? "Starting..." : "Start";
+        primary: true;
+        enabled: Srv.pending == "";
+        clicked => {
+            Srv.act("start");
+        }
+    }
+    if Srv.server.state != "install_failed" && !Srv.server.can-start: Button {
+        small: Theme.phone;
+        text: Srv.server.state == "stopping" ? "Stopping..." : "Stop";
+        enabled: Srv.pending == "" && Srv.server.can-stop;
+        clicked => {
+            Srv.act("stop");
+        }
+    }
+    Button {
+        small: Theme.phone;
+        text: "Restart";
+        enabled: Srv.pending == "" && (Srv.server.can-start || Srv.server.can-stop);
+        clicked => {
+            Srv.act("restart");
+        }
+    }
+    if Srv.server.can-kill: Button {
+        small: Theme.phone;
+        text: Srv.pending == "kill" ? "Killing..." : "Kill";
+        danger: true;
+        enabled: Srv.pending != "kill" && (Srv.pending == "" || Srv.pending == "stop" || Srv.pending == "restart");
+        clicked => {
+            Srv.act("kill");
+        }
+    }
+    Button {
+        small: Theme.phone;
+        text: "Delete";
+        danger: true;
+        enabled: Srv.pending == "" && Srv.server.can-delete;
+        clicked => {
+            Srv.delete-backups = false;
+            Srv.confirm-delete = true;
+        }
+    }
+}
+
 export component ServerPage inherits VerticalLayout {
     in property <bool> narrow;
     in property <length> view-height;
@@ -278,7 +336,7 @@ export component ServerPage inherits VerticalLayout {
         spacing: 0px;
         HorizontalLayout {
             spacing: 24px;
-            padding-bottom: 24px;
+            padding-bottom: Theme.phone ? 14px : 24px;
             VerticalLayout {
                 spacing: 8px;
                 horizontal-stretch: 1;
@@ -313,59 +371,14 @@ export component ServerPage inherits VerticalLayout {
                     wrap: word-wrap;
                 }
             }
-            VerticalLayout {
+            if !Theme.phone: VerticalLayout {
                 alignment: end;
-                HorizontalLayout {
-                    spacing: 12px;
-                    if Srv.server.state == "install_failed": Button {
-                        text: "Retry install";
-                        primary: true;
-                        enabled: Srv.pending == "";
-                        clicked => {
-                            Srv.act("install");
-                        }
-                    }
-                    if Srv.server.state != "install_failed" && Srv.server.can-start: Button {
-                        text: Srv.pending == "start" ? "Starting..." : "Start";
-                        primary: true;
-                        enabled: Srv.pending == "";
-                        clicked => {
-                            Srv.act("start");
-                        }
-                    }
-                    if Srv.server.state != "install_failed" && !Srv.server.can-start: Button {
-                        text: Srv.server.state == "stopping" ? "Stopping..." : "Stop";
-                        enabled: Srv.pending == "" && Srv.server.can-stop;
-                        clicked => {
-                            Srv.act("stop");
-                        }
-                    }
-                    Button {
-                        text: "Restart";
-                        enabled: Srv.pending == "" && (Srv.server.can-start || Srv.server.can-stop);
-                        clicked => {
-                            Srv.act("restart");
-                        }
-                    }
-                    if Srv.server.can-kill: Button {
-                        text: Srv.pending == "kill" ? "Killing..." : "Kill";
-                        danger: true;
-                        enabled: Srv.pending != "kill" && (Srv.pending == "" || Srv.pending == "stop" || Srv.pending == "restart");
-                        clicked => {
-                            Srv.act("kill");
-                        }
-                    }
-                    Button {
-                        text: "Delete";
-                        danger: true;
-                        enabled: Srv.pending == "" && Srv.server.can-delete;
-                        clicked => {
-                            Srv.delete-backups = false;
-                            Srv.confirm-delete = true;
-                        }
-                    }
-                }
+                Actions { }
             }
+        }
+        if Theme.phone: VerticalLayout {
+            padding-bottom: 16px;
+            Actions { }
         }
         if Srv.error != "": VerticalLayout {
             padding-bottom: 16px;
@@ -410,7 +423,7 @@ export component ServerPage inherits VerticalLayout {
         if Shell.tab == "console" && root.narrow: VerticalLayout {
             spacing: 16px;
             ConsoleBox {
-                height: max(420px, root.view-height * 0.6);
+                height: Theme.phone ? max(300px, root.view-height - 250px) : max(420px, root.view-height * 0.6);
             }
             Aside { }
         }
