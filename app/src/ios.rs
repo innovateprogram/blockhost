@@ -40,8 +40,12 @@ define_class!(
 
     unsafe impl UISceneDelegate for SceneDelegate {
         #[unsafe(method(scene:willConnectToSession:options:))]
-        fn will_connect(&self, _scene: &UIScene, _session: &UISceneSession, options: &UISceneConnectionOptions) {
-            keep_link(&options.URLContexts());
+        fn will_connect(&self, _scene: &UIScene, _session: &UISceneSession, options: Option<&UISceneConnectionOptions>) {
+            let Some(options) = options else { return };
+            let contexts: Option<Retained<NSSet<UIOpenURLContext>>> = unsafe { msg_send![options, URLContexts] };
+            if let Some(contexts) = contexts {
+                keep_link(&contexts);
+            }
         }
 
         #[unsafe(method(scene:openURLContexts:))]

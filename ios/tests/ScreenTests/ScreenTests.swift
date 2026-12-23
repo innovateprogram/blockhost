@@ -51,9 +51,12 @@ final class ScreenTests: XCTestCase {
         app.launch()
         sleep(4)
         shot("01-connect")
+        guard app.state == .runningForeground else { return XCTFail("the app closed after opening") }
         let frame = app.windows.firstMatch.frame
-        at(frame.width / 2, frame.height * 0.565).tap()
-        sleep(2)
+        for y in [0.61, 0.58, 0.64, 0.55, 0.67] {
+            at(frame.width / 2, frame.height * y).tap()
+            if app.keyboards.firstMatch.waitForExistence(timeout: 3) { break }
+        }
         skipKeyboardTour()
         shot("02-connect-keyboard")
         XCTAssertTrue(app.keyboards.firstMatch.exists, "the keyboard did not open for the address field")
@@ -66,6 +69,7 @@ final class ScreenTests: XCTestCase {
         app.launch()
         sleep(7)
         shot("10-dashboard")
+        guard app.state == .runningForeground else { return XCTFail("the app closed after opening") }
         at(200, 600).press(forDuration: 0.05, thenDragTo: at(200, 200))
         sleep(2)
         shot("11-dashboard-scrolled")
@@ -105,6 +109,7 @@ final class ScreenTests: XCTestCase {
         XCUIDevice.shared.appearance = .dark
         sleep(2)
         shot("22-switched-to-dark")
+        XCTAssertEqual(app.state, .runningForeground, "the app is not open")
     }
 
     func test4Link() {
@@ -116,5 +121,6 @@ final class ScreenTests: XCTestCase {
         if allow.exists { allow.tap() }
         sleep(4)
         shot("30-link")
+        XCTAssertEqual(app.state, .runningForeground, "the app is not open")
     }
 }

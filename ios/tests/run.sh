@@ -35,6 +35,15 @@ xcrun simctl ui "$device" appearance dark
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
 xcrun simctl install "$device" "$app" || exit 1
 
+xcrun simctl launch --console-pty "$device" "$bundle" > "$shots/first-launch.log" 2>&1 &
+sleep 8
+if ! xcrun simctl spawn "$device" launchctl list | grep -E "^[0-9]+.*$bundle" > /dev/null; then
+  echo "error: the app closed right after opening"
+  cat "$shots/first-launch.log"
+  exit 1
+fi
+xcrun simctl terminate "$device" "$bundle"
+
 cd "$here"
 xcodegen generate --quiet || exit 1
 xcodebuild build-for-testing -quiet -project BlockHostTests.xcodeproj -scheme ScreenTests -destination "id=$device" -derivedDataPath "$work/dd" || exit 1

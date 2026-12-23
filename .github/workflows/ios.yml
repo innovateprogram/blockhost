@@ -31,6 +31,7 @@ jobs:
         with:
           workspaces: app
           key: ios
+          cache-on-failure: true
       - name: Build
         run: ios/build.sh device
         env:
@@ -68,6 +69,7 @@ jobs:
         with:
           workspaces: app
           key: ios-sim
+          cache-on-failure: true
       - uses: actions/setup-go@v5
         with:
           go-version-file: daemon/go.mod
