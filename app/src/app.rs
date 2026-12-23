@@ -80,6 +80,10 @@ pub struct St {
     pub wifi_nets: Vec<WifiNetwork>,
     pub last_activity: Option<Instant>,
     pub toast_seq: u64,
+    pub via: String,
+    pub goal: String,
+    pub entered: bool,
+    pub last_beat: Option<std::time::SystemTime>,
 }
 
 pub struct Ctl {
@@ -101,6 +105,9 @@ pub struct Ctl {
     pub term_tx: Mutex<Option<UnboundedSender<Vec<u8>>>>,
     pub upload_tx: Mutex<Option<UnboundedSender<(String, String, std::path::PathBuf)>>>,
     pub task_wake: Arc<tokio::sync::Notify>,
+    pub kick: Arc<tokio::sync::Notify>,
+    pub routing: AtomicBool,
+    pub system_dark: AtomicBool,
 }
 
 pub type C = Arc<Ctl>;
@@ -160,6 +167,9 @@ impl Ctl {
             h.abort();
         }
         self.epoch.fetch_add(1, Ordering::SeqCst);
+        let mut st = self.st.lock().unwrap();
+        st.entered = false;
+        st.last_beat = None;
     }
 
     pub fn client(&self) -> Option<Client> {
@@ -179,6 +189,7 @@ impl Ctl {
             self.signed_out();
         } else if e.offline() {
             self.ui(|ui| ui.global::<Shell>().set_offline(true));
+            self.reroute();
         }
     }
 
@@ -329,6 +340,9 @@ impl Ctl {
     }
 
     fn device_name(&self) -> String {
+        if crate::platform::phone() {
+            return "BlockHost on iPhone".into();
+        }
         let host = gethostname::gethostname().to_string_lossy().to_string();
         if self.kiosk { "This screen".into() } else { format!("BlockHost app on {host}") }
     }
@@ -450,7 +464,9 @@ impl Ctl {
             let Some(client) = c.client() else { return };
             if let Ok(p) = client.get::<Prefs>("/api/prefs").await {
                 let dark = p.theme != "light";
-                c.ui(move |ui| ui.global::<Theme>().set_dark(dark));
+                if !crate::platform::phone() {
+                    c.ui(move |ui| ui.global::<Theme>().set_dark(dark));
+                }
             }
             if let Ok(sys) = client.get::<SystemInfo>("/api/system").await {
                 c.st.lock().unwrap().mem_total = (sys.mem_total / 1048576.0) as i64;
@@ -458,12 +474,23 @@ impl Ctl {
             if let Ok(t) = client.get::<TailscaleStatus>("/api/system/tailscale").await {
                 c.learn_remote(&t);
             }
+            if crate::platform::phone() && c.direct.is_none() {
+                c.learn_home().await;
+            }
             c.ui(|ui| {
                 let sh = ui.global::<Shell>();
                 sh.set_idle(false);
                 sh.set_screen("main".into());
             });
             c.navigate("dashboard");
+            let goal = {
+                let mut st = c.st.lock().unwrap();
+                st.entered = true;
+                std::mem::take(&mut st.goal)
+            };
+            if !goal.is_empty() {
+                c.open_link(&goal);
+            }
             loop {
                 if c.epoch.load(Ordering::SeqCst) != g {
                     return;
@@ -483,7 +510,16 @@ impl Ctl {
         });
     }
 
+    fn woke_up(self: &C) -> bool {
+        let now = std::time::SystemTime::now();
+        let last = self.st.lock().unwrap().last_beat.replace(now);
+        last.and_then(|l| now.duration_since(l).ok()).map(|d| d > Duration::from_secs(6)).unwrap_or(false)
+    }
+
     async fn tick(self: &C) {
+        if crate::platform::phone() && self.woke_up() {
+            self.reroute();
+        }
         if self.kiosk && !self.idle.load(Ordering::SeqCst) {
             let last = self.st.lock().unwrap().last_activity;
             if last.map(|l| l.elapsed() > IDLE_AFTER).unwrap_or(false) {
@@ -522,6 +558,14 @@ impl Ctl {
     }
 
     pub async fn refresh(self: &C) {
+        if !crate::platform::phone() {
+            self.refresh_once().await;
+        } else if tokio::time::timeout(Duration::from_secs(8), self.refresh_once()).await.is_err() {
+            self.fail(&ApiError::net("the server did not answer"));
+        }
+    }
+
+    pub async fn refresh_once(self: &C) {
         let Some(client) = self.client() else { return };
         let (servers, stats) = tokio::join!(client.get::<Vec<Server>>("/api/servers"), client.get::<HostStats>("/api/stats"));
         match (servers, stats) {
@@ -912,6 +956,7 @@ impl Ctl {
                         c.ui(|ui| ui.global::<Srv>().set_console_connected(true));
                         loop {
                             tokio::select! {
+                                _ = c.kick.notified() => break,
                                 m = r.next() => {
                                     let Some(crate::api::WsMsg::Text(t)) = m else {
                                         if m.is_none() { break } else { continue }
@@ -969,6 +1014,10 @@ impl Ctl {
     pub fn theme_toggle(self: &C) {
         let Some(ui) = self.weak.upgrade() else { return };
         let dark = !ui.global::<Theme>().get_dark();
+        if crate::platform::phone() {
+            self.set_appearance(if dark { 2 } else { 1 });
+            return;
+        }
         ui.global::<Theme>().set_dark(dark);
         view::recolor(&ui);
         self.rebuild_charts();
@@ -1052,7 +1101,13 @@ impl Ctl {
             let saved = c.store.lock().unwrap().get(&address).cloned();
             let remote = saved.as_ref().filter(|s| !s.fingerprint.is_empty()).map(|s| s.remote.clone()).filter(|r| !r.is_empty() && !r.eq_ignore_ascii_case(&address));
             let pin = saved.as_ref().map(|s| s.fingerprint.clone()).unwrap_or_default();
+            let phone_hit = match &saved {
+                Some(s) if crate::platform::phone() && !pin.is_empty() => crate::route::race(crate::route::candidates(s), &pin).await,
+                _ => None,
+            };
             let (via, d, fp) = match remote {
+                _ if phone_hit.is_some() => phone_hit.unwrap(),
+                _ if crate::platform::phone() => crate::route::first_contact(address.clone()).await,
                 None => probe(address.clone()).await,
                 Some(r) => {
                     let mut near = Box::pin(probe(address.clone()));
@@ -1083,7 +1138,18 @@ impl Ctl {
                     return;
                 }
                 Err(e) => {
-                    c.connect_error(format!("Could not reach {address}: {}", e.msg));
+                    let mut m = format!("Could not reach {address}: {}", e.msg);
+                    if crate::platform::phone() {
+                        let known = saved.as_ref().map(|s| !s.fingerprint.is_empty()).unwrap_or(false);
+                        m.push_str(if known {
+                            ". Away from home, turn on the Tailscale app. At home, check that the server is on."
+                        } else if crate::route::at_home(&address) {
+                            ". Be on the same Wi-Fi as the server, and check that BlockHost is on under iPhone Settings > Privacy & Security > Local Network."
+                        } else {
+                            ". Check the address. For a Tailscale address, turn on the Tailscale app on this phone."
+                        });
+                    }
+                    c.connect_error(m);
                     return;
                 }
             };
@@ -1170,13 +1236,16 @@ impl Ctl {
             let mut st = self.st.lock().unwrap();
             st.client = Some(client);
             st.key = address.clone();
+            st.via = via.clone();
             st.name = saved.name.clone();
             st.token_id = saved.token_id.clone();
             st.servers.clear();
             st.prev_states.clear();
             st.loaded = false;
         }
-        let shown = if via != address {
+        let shown = if via != address && crate::platform::phone() {
+            format!("{} ({via})", if saved.name.is_empty() { &address } else { &saved.name })
+        } else if via != address {
             format!("{} (via Tailscale)", if saved.name.is_empty() { &address } else { &saved.name })
         } else if saved.name.is_empty() || saved.name == address {
             address.clone()
@@ -1188,6 +1257,9 @@ impl Ctl {
             ui.global::<Connect>().set_step("list".into());
             ui.global::<Shell>().set_connected_to(shown.into());
         });
+        if crate::platform::phone() {
+            self.push_route(true);
+        }
         self.boot();
     }
 

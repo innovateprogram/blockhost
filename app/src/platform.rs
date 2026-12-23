@@ -1,9 +1,17 @@
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-#[cfg(windows)]
-pub const CAN_TRANSFER: bool = true;
-#[cfg(not(windows))]
-pub const CAN_TRANSFER: bool = false;
+static PHONE: AtomicBool = AtomicBool::new(cfg!(target_os = "ios"));
+
+pub fn phone() -> bool {
+    PHONE.load(Ordering::Relaxed)
+}
+
+pub fn set_phone() {
+    PHONE.store(true, Ordering::Relaxed);
+}
+
+pub const CAN_TRANSFER: bool = cfg!(any(windows, target_os = "ios"));
 
 #[cfg(windows)]
 pub fn notify(title: &str, body: &str) {
@@ -18,8 +26,44 @@ pub async fn save_dialog(name: &str) -> Option<PathBuf> {
     rfd::AsyncFileDialog::new().set_file_name(name).save_file().await.map(|f| f.path().to_path_buf())
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "ios")]
+pub async fn save_dialog(name: &str) -> Option<PathBuf> {
+    let name = name.rsplit('/').next().filter(|n| !n.is_empty() && *n != "..")?;
+    crate::ios::keep_awake(true);
+    Some(std::env::temp_dir().join(name))
+}
+
+#[cfg(not(any(windows, target_os = "ios")))]
 pub async fn save_dialog(_name: &str) -> Option<PathBuf> {
+    None
+}
+
+pub fn finish_save(_file: &std::path::Path, _ok: bool) {
+    #[cfg(target_os = "ios")]
+    {
+        crate::ios::keep_awake(false);
+        if _ok {
+            crate::ios::share(_file.to_path_buf());
+        } else {
+            let _ = std::fs::remove_file(_file);
+        }
+    }
+}
+
+pub fn keep_awake(_on: bool) {
+    #[cfg(target_os = "ios")]
+    crate::ios::keep_awake(_on);
+}
+
+pub fn set_appearance(_choice: i32) {
+    #[cfg(target_os = "ios")]
+    crate::ios::set_appearance(_choice);
+}
+
+pub fn take_link() -> Option<String> {
+    #[cfg(target_os = "ios")]
+    return crate::ios::take_link();
+    #[cfg(not(target_os = "ios"))]
     None
 }
 
@@ -33,7 +77,12 @@ pub async fn open_dialog() -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "ios")]
+pub async fn open_dialog() -> Vec<PathBuf> {
+    crate::ios::pick_files().await
+}
+
+#[cfg(not(any(windows, target_os = "ios")))]
 pub async fn open_dialog() -> Vec<PathBuf> {
     Vec::new()
 }
@@ -48,16 +97,27 @@ pub fn set_clipboard(text: &str) -> bool {
     arboard::Clipboard::new().and_then(|mut c| c.set_text(text.replace('\n', "\r\n"))).is_ok()
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "ios")]
+pub fn clipboard() -> Option<String> {
+    crate::ios::clipboard()
+}
+
+#[cfg(target_os = "ios")]
+pub fn set_clipboard(text: &str) -> bool {
+    crate::ios::set_clipboard(text);
+    true
+}
+
+#[cfg(not(any(windows, target_os = "ios")))]
 static LOCAL_CLIPBOARD: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "ios")))]
 pub fn clipboard() -> Option<String> {
     let t = LOCAL_CLIPBOARD.lock().ok()?.clone();
     (!t.is_empty()).then_some(t)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "ios")))]
 pub fn set_clipboard(text: &str) -> bool {
     LOCAL_CLIPBOARD.lock().map(|mut c| *c = text.to_string()).is_ok()
 }
@@ -68,7 +128,9 @@ pub fn open_url(url: &str) {
         use std::os::windows::process::CommandExt;
         let _ = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).creation_flags(0x08000000).spawn();
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "ios")]
+    crate::ios::open_url(url);
+    #[cfg(not(any(windows, target_os = "ios")))]
     {
         let _ = std::process::Command::new("xdg-open").arg(url).spawn();
     }

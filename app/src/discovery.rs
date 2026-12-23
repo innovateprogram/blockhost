@@ -1,5 +1,7 @@
+#[cfg(not(target_os = "ios"))]
 use std::time::Duration;
 
+#[cfg(not(target_os = "ios"))]
 use mdns_sd::{ServiceDaemon, ServiceEvent};
 
 #[derive(Clone, Debug)]
@@ -9,6 +11,12 @@ pub struct Found {
     pub host: String,
 }
 
+#[cfg(target_os = "ios")]
+pub fn browse(_secs: u64) -> Vec<Found> {
+    Vec::new()
+}
+
+#[cfg(not(target_os = "ios"))]
 pub fn browse(secs: u64) -> Vec<Found> {
     let Ok(d) = ServiceDaemon::new() else { return Vec::new() };
     let Ok(rx) = d.browse("_blockhost._tcp.local.") else {

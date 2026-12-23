@@ -62,6 +62,22 @@ Browser access to the web panel is off by default on BlockHost OS. Turn it on in
 
 To use the app away from home, turn on Tailscale in Settings > Remote access, open the sign-in link and log in. Install Tailscale on the PC with the same account. After the app has connected once at home it remembers the server's Tailscale address, tries both addresses at the same time and uses whichever answers, preferring the home one. Nothing is opened to the internet.
 
+## The iPhone app
+
+The same Slint app runs on iPhone (iOS 16 or later) with a phone layout: bottom navigation, safe areas, a bar above the keyboard with copy and paste, a key row in the terminal, and light or dark mode following the phone. `ios/` holds what only the iPhone needs: `Info.plist`, the icon and launch screen, `build.sh`, and the simulator tests. The iPhone-only system calls are in `app/src/ios.rs`.
+
+`.github/workflows/ios.yml` builds an unsigned `BlockHost.ipa` on a macOS runner for every push to the `ios` branch and uploads it as the `BlockHost-ipa` artifact. Install it with Sideloadly and any Apple ID; it uses no entitlements. The same run starts the app in the iOS simulator against a real daemon and uploads screenshots.
+
+```bash
+ios/build.sh device       # dist/ios/BlockHost.ipa, needs a Mac with Xcode
+ios/build.sh simulator
+ios/tests/run.sh
+```
+
+- **Any network.** Each saved server keeps its home address, its Tailscale address and an optional address of your own. The app tries them together, checks the saved certificate on each, and switches when the phone changes network or wakes up. Away from home the Tailscale app on the phone has to be on.
+- **Alerts.** The server sends them through [ntfy](https://ntfy.sh) to a random private channel: crashes, starts and stops, failed backups, a nearly full disk or memory, updates and, if turned on, players joining. Settings > Phone alerts has the steps. Tapping an alert opens that server in the app through a `blockhost://` link. They are off until turned on.
+- **Not on iPhone.** Finding servers on the network needs a paid entitlement, so the address is typed once. The app cannot update itself; it says when a new version is out.
+
 ## GitHub Actions builds
 
 `.github/workflows/build.yml` runs on every push. It builds the web UI and daemon, the Linux app (in Debian 13), the Windows app (`BlockHost.exe` and the `BlockHost-Setup.exe` installer, built with MSVC and Inno Setup on a Windows runner) and the ISO (live-build in a privileged Debian 13 container), and uploads each as an artifact. Download them from the run's page, or with the GitHub CLI:
@@ -71,7 +87,7 @@ gh run download --name blockhost-os-iso --dir dist
 gh run download --name BlockHost-windows-x64 --dir dist
 ```
 
-Pushing a tag `vX.Y.Z` (or `vX.Y.Z-beta.N` for a test version) also publishes a GitHub release with `blockhostd-linux-amd64`, `blockhost-ui-linux-amd64`, `BlockHost-Setup.exe`, the ISO and `SHA256SUMS`. The tag has to match the version in `Makefile`, `app/Cargo.toml` and `daemon/main.go`; `make release V=0.5.0` (or `scripts/release.sh 0.5.0`) sets all of them, commits, tags and pushes. BlockHost OS checks these releases every 6 hours and installs one from Settings > Updates after verifying it against `SHA256SUMS`; the Windows app checks too and offers its update in Settings > Updates and on the connect screen, then installs it silently and reopens.
+Pushing a tag `vX.Y.Z` (or `vX.Y.Z-beta.N` for a test version) also publishes a GitHub release with `blockhostd-linux-amd64`, `blockhost-ui-linux-amd64`, `BlockHost-Setup.exe`, `BlockHost.ipa`, the ISO and `SHA256SUMS`. The tag has to match the version in `Makefile`, `app/Cargo.toml` and `daemon/main.go`; `make release V=0.5.0` (or `scripts/release.sh 0.5.0`) sets all of them, commits, tags and pushes. BlockHost OS checks these releases every 6 hours and installs one from Settings > Updates after verifying it against `SHA256SUMS`; the Windows app checks too and offers its update in Settings > Updates and on the connect screen, then installs it silently and reopens.
 
 Changes to the OS itself (packages, files under `/etc`, services) that a new version needs go in `daemon/internal/setup/steps.go` as well as in `iso/config`. Each step has a unique ID and runs once on every installed server after it updates to that version, in order, retrying every 30 minutes if it fails; helpers cover installing or removing packages, writing files (with a command to run when they change) and running commands. Steps must be safe to run on a fresh install too, since new installs run them all once.
 
@@ -143,6 +159,7 @@ daemon/                 Go backend (blockhostd)
   internal/servers      server lifecycle, systemd/process launcher, console, RCON polling, properties, whitelist/ops, backups, Chunky
   internal/mcrun        `blockhostd mc-run`: supervises Java inside a unit and serves its console on a Unix socket
   internal/files        path-confined file operations, chunked uploads, zip extract and download
+  internal/notify       phone alerts through ntfy
   internal/jobs         background jobs with logs (backups, restores, extraction, updates)
   internal/system       hostname, timezone, SSH and Samba toggles, apt updates, power
   internal/tlscert      self-signed certificate
@@ -154,7 +171,8 @@ daemon/                 Go backend (blockhostd)
   web/dist              build output of web/, embedded with go:embed
   internal/wifisetup    `blockhostd wifi-setup`: Wi-Fi setup on the text console when there is no network
 web/                    Svelte 5 + Vite + TypeScript UI
-app/                    Slint app (Rust): server screen and Windows desktop app
+app/                    Slint app (Rust): server screen, Windows desktop app and iPhone app
+ios/                    iPhone packaging: Info.plist, icon, launch screen, build script, simulator tests
 iso/                    live-build config, Calamares settings and branding, systemd units
 ```
 

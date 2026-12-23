@@ -12,6 +12,10 @@ pub struct Saved {
     pub token: String,
     pub token_id: String,
     pub remote: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub lan: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub other: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default, Debug)]
@@ -35,6 +39,12 @@ fn dir(kiosk: bool) -> PathBuf {
     {
         if let Some(a) = std::env::var_os("APPDATA") {
             return PathBuf::from(a).join("BlockHost");
+        }
+    }
+    #[cfg(target_os = "ios")]
+    {
+        if let Some(h) = std::env::var_os("HOME") {
+            return PathBuf::from(h).join("Library").join("Application Support").join("BlockHost");
         }
     }
     if let Some(x) = std::env::var_os("XDG_CONFIG_HOME") {

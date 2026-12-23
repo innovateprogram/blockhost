@@ -29,3 +29,4 @@ daemon/web/dist/*
 /app/target/
 /iso/binary.modified_timestamps
 /iso/chroot.*
+/ios/tests/BlockHostTests.xcodeproj/

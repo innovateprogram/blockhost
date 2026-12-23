@@ -137,10 +137,15 @@ jobs:
           path: iso/build.log
           retention-days: 7
 
+  ios:
+    name: App (iPhone)
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/ios.yml
+
   release:
     name: GitHub release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [daemon, app-linux, app-windows, iso]
+    needs: [daemon, app-linux, app-windows, iso, ios]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -164,6 +169,7 @@ jobs:
           cp artifacts/blockhost-ui-linux-amd64/blockhost-ui release/blockhost-ui-linux-amd64
           cp artifacts/BlockHost-windows-x64/BlockHost-Setup.exe release/
           cp artifacts/blockhost-os-iso/*.iso release/
+          cp artifacts/BlockHost-ipa/BlockHost.ipa release/
           cd release && sha256sum * > SHA256SUMS && cat SHA256SUMS
       - name: Publish
         env:

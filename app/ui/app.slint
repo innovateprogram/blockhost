@@ -228,7 +228,7 @@ export component AppWindow inherits Window {
     property <bool> in-terminal: Shell.screen == "main" && Shell.page == "terminal";
     property <bool> phone-main: Theme.phone && Shell.screen == "main";
     property <bool> picked;
-    property <bool> system-dark: Palette.color-scheme != ColorScheme.light;
+    out property <bool> system-dark: Palette.color-scheme != ColorScheme.light;
     property <int> taps: Theme.text-taps;
     changed inset-top => {
         Theme.inset-top = self.inset-top;

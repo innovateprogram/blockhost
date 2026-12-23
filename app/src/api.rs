@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
@@ -106,9 +106,20 @@ fn tls_config(pin: Option<String>, seen: Arc<Mutex<Option<String>>>) -> Arc<rust
 }
 
 #[derive(Clone)]
-pub struct Client {
-    pub base: String,
+struct Link {
+    base: String,
     http: reqwest::Client,
+}
+
+impl Link {
+    fn new(base: String, http: reqwest::Client) -> Arc<RwLock<Link>> {
+        Arc::new(RwLock::new(Link { base, http }))
+    }
+}
+
+#[derive(Clone)]
+pub struct Client {
+    link: Arc<RwLock<Link>>,
     tls: Option<Arc<rustls::ClientConfig>>,
     pub token: Option<String>,
     pub seen: Arc<Mutex<Option<String>>>,
@@ -126,7 +137,7 @@ impl Client {
             .no_proxy()
             .build()
             .unwrap();
-        Client { base: base.trim_end_matches('/').to_string(), http, tls: None, token: None, seen: Arc::default() }
+        Client { link: Link::new(base.trim_end_matches('/').to_string(), http), tls: None, token: None, seen: Arc::default() }
     }
 
     pub fn remote(address: &str, pin: Option<String>) -> Self {
@@ -138,7 +149,22 @@ impl Client {
             .use_preconfigured_tls((*tls).clone())
             .build()
             .unwrap();
-        Client { base: format!("https://{address}"), http, tls: Some(tls), token: None, seen }
+        Client { link: Link::new(format!("https://{address}"), http), tls: Some(tls), token: None, seen }
+    }
+
+    pub fn redirect(&self, address: &str) {
+        let Some(tls) = &self.tls else { return };
+        let http = reqwest::Client::builder()
+            .http1_only()
+            .connect_timeout(Duration::from_secs(6))
+            .use_preconfigured_tls((**tls).clone())
+            .build()
+            .unwrap();
+        *self.link.write().unwrap() = Link { base: format!("https://{address}"), http };
+    }
+
+    fn link(&self) -> Link {
+        self.link.read().unwrap().clone()
     }
 
     pub fn with_token(mut self, token: Option<String>) -> Self {
@@ -151,7 +177,8 @@ impl Client {
     }
 
     fn builder(&self, method: Method, path: &str) -> reqwest::RequestBuilder {
-        let mut b = self.http.request(method, format!("{}{}", self.base, path));
+        let link = self.link();
+        let mut b = link.http.request(method, format!("{}{}", link.base, path));
         if let Some(t) = &self.token {
             b = b.bearer_auth(t);
         }
@@ -245,10 +272,11 @@ impl Client {
     }
 
     pub async fn websocket(&self, path: &str) -> Res<Ws> {
-        let url = if self.base.starts_with("https://") {
-            format!("wss://{}{}", &self.base[8..], path)
+        let base = self.link().base;
+        let url = if base.starts_with("https://") {
+            format!("wss://{}{}", &base[8..], path)
         } else {
-            format!("ws://{}{}", self.base.trim_start_matches("http://"), path)
+            format!("ws://{}{}", base.trim_start_matches("http://"), path)
         };
         let mut req = url.into_client_request().map_err(ApiError::net)?;
         if let Some(t) = &self.token {

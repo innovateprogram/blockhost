@@ -2,16 +2,20 @@
 
 slint::include_modules!();
 
+mod alerts;
 mod api;
 mod app;
 mod chart;
 mod ddns;
 mod discovery;
 mod fmt;
+#[cfg(target_os = "ios")]
+mod ios;
 mod model;
 mod offsite;
 mod pages;
 mod plugins;
+mod route;
 mod selfupdate;
 mod platform;
 mod store;
@@ -151,8 +155,19 @@ fn main() {
     let direct = args.iter().position(|a| a == "--local").and_then(|i| args.get(i + 1).cloned());
     let windowed = args.iter().any(|a| a == "--window");
     let to_tray = args.iter().any(|a| a == "--tray");
+    if args.iter().any(|a| a == "--phone") {
+        platform::set_phone();
+    }
+    #[cfg(target_os = "ios")]
+    ios::before_start();
     if std::env::var_os("SLINT_BACKEND").is_none() {
-        let b = if kiosk && !windowed { "linuxkms-software" } else { "winit-software" };
+        let b = if cfg!(target_os = "ios") {
+            "winit-skia"
+        } else if kiosk && !windowed {
+            "linuxkms-software"
+        } else {
+            "winit-software"
+        };
         unsafe { std::env::set_var("SLINT_BACKEND", b) };
     }
     if kiosk {
@@ -164,6 +179,7 @@ fn main() {
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().expect("tokio runtime");
     let ui = AppWindow::new().expect("window");
     let store = store::Store::open(kiosk);
+    ui.global::<Theme>().set_phone(platform::phone());
     if store.data.theme == "light" {
         ui.global::<Theme>().set_dark(false);
     }
@@ -189,6 +205,9 @@ fn main() {
         term_tx: Mutex::new(None),
         upload_tx: Mutex::new(None),
         task_wake: Arc::new(tokio::sync::Notify::new()),
+        kick: Arc::new(tokio::sync::Notify::new()),
+        routing: AtomicBool::new(false),
+        system_dark: AtomicBool::new(true),
     });
 
     wire(&ui, &c);
@@ -197,9 +216,23 @@ fn main() {
     {
         let c = c.clone();
         let w = ui.as_weak();
+        let mut first = true;
         pump.start(slint::TimerMode::Repeated, Duration::from_millis(40), move || {
             if let Some(ui) = w.upgrade() {
+                if std::mem::take(&mut first) && platform::phone() {
+                    #[cfg(target_os = "ios")]
+                    ios::after_start();
+                    let appearance = match c.store.lock().unwrap().data.theme.as_str() {
+                        "light" => 1,
+                        "dark" => 2,
+                        _ => 0,
+                    };
+                    platform::set_appearance(appearance);
+                }
                 view::pump(&ui, &c);
+                if let Some(link) = platform::take_link() {
+                    c.open_link(&link);
+                }
             }
         });
     }
@@ -212,6 +245,7 @@ fn main() {
     #[cfg(not(windows))]
     let hidden = to_tray && false;
 
+    c.system_theme(ui.get_system_dark());
     c.start();
     if !hidden {
         ui.show().expect("show");
@@ -283,6 +317,9 @@ fn wire(ui: &AppWindow, c: &C) {
     sh.on_toggle_theme(cb!(c; => c.theme_toggle()));
     sh.on_switch_server(cb!(c; => c.switch_server()));
     sh.on_activity(cb!(c; => c.activity()));
+    sh.on_set_appearance(cb!(c; i => c.set_appearance(i)));
+    sh.on_system_theme(cb!(c; dark => c.system_theme(dark)));
+    sh.on_edit(cb!(c; what => c.edit_keys(&what)));
     sh.on_chart_hover(cb!(c; id, x => c.hover(&id, x)));
 
     let a = ui.global::<Auth>();
@@ -396,15 +433,33 @@ fn wire(ui: &AppWindow, c: &C) {
     t.on_key(cb!(c; e => {
         c.activity();
         let m = &e.modifiers;
-        match key_bytes(c, &e.text, m.control, m.alt, m.shift) {
+        let held = c.term_ctrl(&e.text);
+        match key_bytes(c, &e.text, m.control || held, m.alt, m.shift) {
             Some(b) => { c.term_send(b); true }
             None => false,
+        }
+    }));
+    t.on_press(cb!(c; k => {
+        c.activity();
+        let held = c.term_ctrl(&k);
+        if let Some(b) = key_bytes(c, &k, held, false, false) {
+            c.term_send(b);
         }
     }));
     t.on_reconnect(cb!(c; => c.open_terminal()));
     t.on_paste(cb!(c; => c.term_paste()));
     ui.global::<Util>().on_copy(cb!(c; t => c.copy_text(&t)));
     t.on_scroll(cb!(c; n => c.term_scroll(n)));
+
+    let al = ui.global::<Alerts>();
+    al.on_set_enabled(cb!(c; v => c.alerts_enable(v)));
+    al.on_set_kind(cb!(c; id, v => c.alerts_kind(id.to_string(), v)));
+    al.on_copy_topic(cb!(c; => c.alerts_copy()));
+    al.on_get_app(cb!(c; => c.alerts_app()));
+    al.on_test(cb!(c; => c.alerts_test()));
+    al.on_new_topic(cb!(c; => c.alerts_new_topic()));
+    al.on_save_server(cb!(c; => c.alerts_server()));
+    ui.global::<Route>().on_save_other(cb!(c; => c.save_other()));
 
     let os = ui.global::<Offsite>();
     os.on_set_kind(cb!(c; i => c.offsite_set_kind(i)));

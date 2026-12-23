@@ -6,7 +6,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 const API: &str = "https://api.github.com/repos/innovateprogram/blockhost/releases?per_page=20";
-const ASSET: &str = "BlockHost-Setup.exe";
+const ASSET: &str = if cfg!(target_os = "ios") { "BlockHost.ipa" } else { "BlockHost-Setup.exe" };
 
 #[derive(Clone, Debug)]
 pub struct AppRelease {
@@ -37,7 +37,7 @@ pub fn current() -> &'static str {
 }
 
 pub fn supported() -> bool {
-    cfg!(windows)
+    cfg!(any(windows, target_os = "ios"))
 }
 
 fn client() -> Result<reqwest::Client, String> {

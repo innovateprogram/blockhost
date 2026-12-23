@@ -635,7 +635,9 @@ impl crate::app::Ctl {
                     }
                 })
                 .await;
+            crate::platform::finish_save(&dest, r.is_ok());
             match r {
+                Ok(_) if crate::platform::phone() => c.toast(format!("{name} is ready. Choose where to keep it.")),
                 Ok(n) => c.toast(format!("Saved {name} ({})", fmt::bytes(n as f64, 1))),
                 Err(e) => c.toast(format!("Download failed: {}", e.msg)),
             }
@@ -670,7 +672,9 @@ impl crate::app::Ctl {
                 let c = self.clone();
                 self.spawn(async move {
                     while let Some((sid, dir, file)) = rx.recv().await {
+                        crate::platform::keep_awake(true);
                         c.upload_one(sid, dir, file).await;
+                        crate::platform::keep_awake(false);
                     }
                 });
                 *guard = Some(tx);
@@ -1423,6 +1427,12 @@ impl crate::app::Ctl {
             c.load_ddns().await;
             c.load_offsite().await;
         });
+        if crate::platform::phone() {
+            self.alerts_reset();
+            self.push_route(true);
+            let c = self.clone();
+            self.page_spawn(async move { c.load_alerts().await });
+        }
         self.ui(|ui| ui.global::<Wifi>().set_networks(model(Vec::<WifiItem>::new())));
         self.wifi_refresh(false);
         self.ui(|ui| {
@@ -1586,7 +1596,8 @@ impl crate::app::Ctl {
                         g.set_app_latest(shown.into());
                     });
                     if first && !manual {
-                        c.toast(format!("BlockHost app {v} is available. Update it in Settings > Updates."));
+                        let place = if crate::platform::phone() { "See Settings > This app." } else { "Update it in Settings > Updates." };
+                        c.toast(format!("BlockHost app {v} is available. {place}"));
                     }
                 }
                 Ok(None) => {
@@ -1611,6 +1622,10 @@ impl crate::app::Ctl {
 
     pub fn app_update(self: &C) {
         let Some(rel) = self.st.lock().unwrap().app_release.clone() else { return };
+        if crate::platform::phone() {
+            self.open_url(&format!("https://github.com/innovateprogram/blockhost/releases/tag/v{}", rel.version));
+            return;
+        }
         self.ui(|ui| {
             let g = ui.global::<Upd>();
             g.set_app_busy(true);
@@ -1645,6 +1660,9 @@ impl crate::app::Ctl {
 
     fn push_ts(self: &C, t: TailscaleStatus) {
         self.learn_remote(&t);
+        if crate::platform::phone() {
+            self.push_route(false);
+        }
         self.ui(move |ui| {
             let g = ui.global::<Ts>();
             g.set_loaded(true);
@@ -2143,8 +2161,14 @@ impl crate::app::Ctl {
                 (t.screen.cols, t.screen.rows)
             };
             w.text(json!({"t": "resize", "cols": cols, "rows": rows}).to_string()).await;
+            let mut lost = false;
+            let mut ended = false;
             loop {
                 tokio::select! {
+                    _ = c.kick.notified() => {
+                        lost = true;
+                        break;
+                    }
                     m = r.next() => match m {
                         Some(crate::api::WsMsg::Binary(b)) => {
                             let replies = {
@@ -2159,6 +2183,7 @@ impl crate::app::Ctl {
                         }
                         Some(crate::api::WsMsg::Text(t)) => {
                             if t.contains("\"exit\"") {
+                                ended = true;
                                 c.term.lock().unwrap().feed(b"\r\n\x1b[2m[session ended]\x1b[0m\r\n");
                                 c.term_dirty.store(true, Ordering::SeqCst);
                             }
@@ -2178,6 +2203,12 @@ impl crate::app::Ctl {
                 }
             }
             c.ui(|ui| ui.global::<Term>().set_status("closed".into()));
+            if crate::platform::phone() && (lost || !ended) {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                if c.st.lock().unwrap().page == "terminal" {
+                    c.ui(|ui| ui.global::<Term>().invoke_reconnect());
+                }
+            }
         });
     }
 
@@ -2229,6 +2260,16 @@ impl crate::app::Ctl {
             let data = if br { format!("\x1b[200~{body}\x1b[201~") } else { body };
             self.term_send(data.into_bytes());
         }
+    }
+
+    pub fn term_ctrl(&self, text: &str) -> bool {
+        let Some(ui) = self.weak.upgrade() else { return false };
+        let t = ui.global::<crate::Term>();
+        let on = t.get_ctrl() && text.chars().next().map(|c| !('\u{10}'..='\u{18}').contains(&c)).unwrap_or(false);
+        if on {
+            t.set_ctrl(false);
+        }
+        on
     }
 
     pub fn term_app_cursor(&self) -> bool {

@@ -1,0 +1,86 @@
+name: iPhone app
+
+on:
+  push:
+    branches: [ios]
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  ipa:
+    name: Unsigned IPA
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --target aarch64-apple-ios
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+          key: ios
+      - name: Build
+        run: ios/build.sh device
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+      - name: Check the package
+        run: |
+          app=dist/ios/device/Payload/BlockHost.app
+          file "$app/BlockHost"
+          lipo -info "$app/BlockHost"
+          xcrun vtool -show-build "$app/BlockHost"
+          plutil -p "$app/Info.plist"
+          ls -la "$app"
+          test -f "$app/Assets.car"
+          ! test -e "$app/embedded.mobileprovision"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BlockHost-ipa
+          path: dist/ios/BlockHost.ipa
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 30
+
+  simulator:
+    name: Simulator test
+    if: github.event_name != 'workflow_call' && !startsWith(github.ref, 'refs/tags/')
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --target aarch64-apple-ios-sim
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+          key: ios-sim
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: daemon/go.mod
+          cache-dependency-path: daemon/go.sum
+      - name: Build
+        run: ios/build.sh simulator
+      - run: brew install xcodegen
+      - name: Test
+        run: ios/tests/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator-screens
+          path: dist/ios/screens
+          if-no-files-found: ignore
+          retention-days: 14
