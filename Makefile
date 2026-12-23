@@ -1,5 +1,5 @@
 BIN := bin/blockhostd
-VERSION := 0.5.2
+VERSION := 1.0.0
 UI := app/target/release/blockhost-ui
 UI_WIN := app/target/x86_64-pc-windows-gnu/release/blockhost-ui.exe
 CARGO ?= $(HOME)/.cargo/bin/cargo
