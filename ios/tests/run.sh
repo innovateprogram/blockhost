@@ -35,13 +35,15 @@ xcrun simctl ui "$device" appearance dark
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
 xcrun simctl install "$device" "$app" || exit 1
 
-xcrun simctl launch --console-pty "$device" "$bundle" > "$shots/first-launch.log" 2>&1 &
+pid="$(xcrun simctl launch --stdout="$shots/first-launch.out" --stderr="$shots/first-launch.log" "$device" "$bundle" | sed 's/.*: //')"
+echo "first launch: process $pid"
 sleep 8
-if ! xcrun simctl spawn "$device" launchctl list | grep -E "^[0-9]+.*$bundle" > /dev/null; then
+if [ -z "$pid" ] || ! kill -0 "$pid"; then
   echo "error: the app closed right after opening"
   cat "$shots/first-launch.log"
   exit 1
 fi
+xcrun simctl io "$device" screenshot "$shots/00-first-launch.png"
 xcrun simctl terminate "$device" "$bundle"
 
 cd "$here"
